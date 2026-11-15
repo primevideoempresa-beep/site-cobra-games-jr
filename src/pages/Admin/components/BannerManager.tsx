@@ -32,6 +32,7 @@ import {
   serverTimestamp 
 } from 'firebase/firestore';
 import { db } from '../../../lib/firebase';
+import { uploadImageFile } from '../../../lib/imageUpload';
 import { toast } from 'sonner';
 
 interface Banner {
@@ -165,26 +166,21 @@ export const BannerManager = () => {
 
   const handleQuickUpload = async (id: string, file?: File) => {
     if (!file) return;
-    const validationError = validateInlineImageFile(file);
-    if (validationError) {
-      toast.error(validationError);
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onloadend = async () => {
-      try {
-        await updateDoc(doc(db, 'banners', id), {
-          imageUrl: reader.result as string,
-          updatedAt: serverTimestamp()
-        });
-        toast.success('Banner atualizado com sucesso');
-      } catch (err: any) {
-        console.error('Error updating banner image:', err);
-        toast.error('Erro ao atualizar imagem');
+    try {
+      const bannerTarget = banners.find(b => b.id === id);
+      const uploadRes = await uploadImageFile(file, 'banner', bannerTarget?.title || 'banner');
+      await updateDoc(doc(db, 'banners', id), {
+        imageUrl: uploadRes.imageUrl,
+        updatedAt: serverTimestamp()
+      });
+      if (uploadRes.warning) {
+        toast.warning(uploadRes.warning);
       }
-    };
-    reader.readAsDataURL(file);
+      toast.success('Banner atualizado com sucesso');
+    } catch (err: any) {
+      console.error('Error updating banner image:', err);
+      toast.error(err?.message || 'Erro ao atualizar imagem');
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -424,21 +420,20 @@ export const BannerManager = () => {
                           type="file" 
                           accept="image/*" 
                           className="hidden" 
-                          onChange={(e) => {
+                          onChange={async (e) => {
                             const file = e.target.files?.[0];
                             e.target.value = '';
                             if (file) {
-                              const validationError = validateInlineImageFile(file);
-                              if (validationError) {
-                                toast.error(validationError);
-                                return;
-                              }
-                              const reader = new FileReader();
-                              reader.onloadend = () => {
-                                setFormData((prev) => ({ ...prev, imageUrl: reader.result as string }));
+                              try {
+                                const uploadRes = await uploadImageFile(file, 'banner', formData.title || 'banner');
+                                setFormData((prev) => ({ ...prev, imageUrl: uploadRes.imageUrl }));
+                                if (uploadRes.warning) {
+                                  toast.warning(uploadRes.warning);
+                                }
                                 toast.success('Imagem carregada com sucesso');
-                              };
-                              reader.readAsDataURL(file);
+                              } catch (err: any) {
+                                toast.error(err?.message || 'Erro ao carregar imagem');
+                              }
                             }
                           }}
                         />

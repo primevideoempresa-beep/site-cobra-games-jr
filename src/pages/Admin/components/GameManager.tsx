@@ -35,6 +35,7 @@ import {
   PublisherConfigError,
 } from '../../../lib/publisherApi';
 import { LoggerService } from '../../../services/logger';
+import { uploadImageFile } from '../../../lib/imageUpload';
 import { toast } from 'sonner';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -534,26 +535,21 @@ export const GameManager = () => {
 
   const handleQuickUpload = async (id: string, field: 'image' | 'icon', file?: File) => {
     if (!file) return;
-    const validationError = validateInlineImageFile(file);
-    if (validationError) {
-      toast.error(validationError);
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onloadend = async () => {
-      try {
-        await updateDoc(doc(db, 'games', id), {
-          [field]: reader.result as string,
-          updatedAt: serverTimestamp()
-        });
-        toast.success(`${field === 'image' ? 'Capa' : 'Ícone'} atualizado com sucesso`);
-      } catch (err: any) {
-        console.error('Error updating game image:', err);
-        toast.error('Erro ao atualizar imagem');
+    try {
+      const gameTarget = games.find(g => g.id === id);
+      const uploadRes = await uploadImageFile(file, 'cover', gameTarget?.title || 'game');
+      await updateDoc(doc(db, 'games', id), {
+        [field]: uploadRes.imageUrl,
+        updatedAt: serverTimestamp()
+      });
+      if (uploadRes.warning) {
+        toast.warning(uploadRes.warning);
       }
-    };
-    reader.readAsDataURL(file);
+      toast.success(`${field === 'image' ? 'Capa' : 'Ícone'} atualizado com sucesso`);
+    } catch (err: any) {
+      console.error('Error updating game image:', err);
+      toast.error(err?.message || 'Erro ao atualizar imagem');
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -930,21 +926,20 @@ export const GameManager = () => {
                     <input value={formData.image} onChange={(e) => setFormData({ ...formData, image: e.target.value })} className="flex-1 bg-zinc-800 border border-zinc-700 rounded-2xl px-4 py-3 text-white text-xs" placeholder="URL ou Upload..." />
                     <label className="cursor-pointer bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-6 py-3 rounded-2xl font-bold text-xs flex items-center gap-2 border border-zinc-700 transition-all">
                       <ImageIcon className="w-4 h-4" /><span>Upload</span>
-                      <input type="file" accept="image/*" className="hidden" onChange={(e) => {
+                      <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
                         const file = e.target.files?.[0];
                         e.target.value = '';
                         if (file) {
-                          const validationError = validateInlineImageFile(file);
-                          if (validationError) {
-                            toast.error(validationError);
-                            return;
+                          try {
+                            const uploadRes = await uploadImageFile(file, 'cover', formData.title || 'game');
+                            setFormData((prev) => ({ ...prev, image: uploadRes.imageUrl }));
+                            if (uploadRes.warning) {
+                              toast.warning(uploadRes.warning);
+                            }
+                            toast.success('Capa carregada com sucesso');
+                          } catch (err: any) {
+                            toast.error(err?.message || 'Erro ao carregar capa');
                           }
-                          const reader = new FileReader();
-                          reader.onloadend = () => {
-                            setFormData((prev) => ({ ...prev, image: reader.result as string }));
-                            toast.success('Capa carregada');
-                          };
-                          reader.readAsDataURL(file);
                         }
                       }} />
                     </label>

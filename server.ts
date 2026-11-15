@@ -117,7 +117,91 @@ if (!getApps().length) {
   firebaseApp = getApps()[0];
 }
 
-const bucket = getStorage(firebaseApp).bucket();
+const CANDIDATE_STORAGE_BUCKETS = Array.from(
+  new Set(
+    [
+      (process.env.FIREBASE_STORAGE_BUCKET || '').trim(),
+      firebaseConfig.storageBucket,
+      `${firebaseConfig.projectId}.firebasestorage.app`,
+      `${firebaseConfig.projectId}.appspot.com`,
+    ].filter((b): b is string => Boolean(b && b.length > 0))
+  )
+);
+
+interface StorageState {
+  isAvailable: boolean;
+  resolvedBucket: string;
+  lastCheckedAt: number;
+  lastError: string | null;
+  candidatesTested: string[];
+}
+
+const storageState: StorageState = {
+  isAvailable: false,
+  resolvedBucket: firebaseConfig.storageBucket || `${firebaseConfig.projectId}.firebasestorage.app`,
+  lastCheckedAt: 0,
+  lastError: null,
+  candidatesTested: [],
+};
+
+const adminStorage = getStorage(firebaseApp);
+
+function getActiveBucket(bucketName?: string) {
+  const name = bucketName || storageState.resolvedBucket;
+  return adminStorage.bucket(name);
+}
+
+const bucket = getActiveBucket();
+
+// Ensure local directories exist for local asset storage fallback
+const localCoversDir = path.join(projectRoot, 'public/assets/covers');
+const localBannersDir = path.join(projectRoot, 'public/assets/banners');
+if (!fs.existsSync(localCoversDir)) {
+  fs.mkdirSync(localCoversDir, { recursive: true });
+}
+if (!fs.existsSync(localBannersDir)) {
+  fs.mkdirSync(localBannersDir, { recursive: true });
+}
+
+async function isStorageBucketAvailable(forceRecheck = false): Promise<boolean> {
+  const now = Date.now();
+  if (!forceRecheck && storageState.lastCheckedAt > 0 && now - storageState.lastCheckedAt < 45000) {
+    return storageState.isAvailable;
+  }
+
+  storageState.candidatesTested = [...CANDIDATE_STORAGE_BUCKETS];
+
+  for (const candidate of CANDIDATE_STORAGE_BUCKETS) {
+    try {
+      const b = adminStorage.bucket(candidate);
+      const [exists] = await b.exists();
+      if (exists) {
+        storageState.isAvailable = true;
+        storageState.resolvedBucket = candidate;
+        storageState.lastCheckedAt = now;
+        storageState.lastError = null;
+        console.log(`[Storage] Firebase Storage bucket ativo e confirmado: "${candidate}"`);
+        return true;
+      }
+    } catch (err: any) {
+      storageState.lastError = err?.message || String(err);
+    }
+  }
+
+  storageState.isAvailable = false;
+  storageState.lastCheckedAt = now;
+  storageState.lastError = 'The specified bucket does not exist.';
+  return false;
+}
+
+function markBucketUnavailable(errorMsg?: string) {
+  storageState.isAvailable = false;
+  storageState.lastCheckedAt = Date.now();
+  if (errorMsg) {
+    storageState.lastError = errorMsg;
+  }
+}
+
 const auth = getAuth(firebaseApp);
 const db = firebaseConfig.firestoreDatabaseId
   ? getFirestore(firebaseApp, firebaseConfig.firestoreDatabaseId)
@@ -393,7 +477,10 @@ async function ensureGameExtracted(slug: string): Promise<boolean> {
     const stagingDir = `${targetDir}.hydrate-${rand}`;
 
     try {
-      const remoteFile = bucket.file(`games/${slug}.zip`);
+      const storageAvailable = await isStorageBucketAvailable();
+      if (!storageAvailable) return false;
+
+      const remoteFile = getActiveBucket().file(`games/${slug}.zip`);
       const [exists] = await remoteFile.exists();
       if (!exists) return false;
 
@@ -449,8 +536,12 @@ async function restoreRemoteStorageZip(context: {
   remoteDestination: string;
 }): Promise<void> {
   const { hadPreviousRemote, remoteBackupPath, remoteDestination } = context;
+  const storageAvailable = await isStorageBucketAvailable();
+  if (!storageAvailable) return;
+
+  const activeBucket = getActiveBucket();
   if (hadPreviousRemote && remoteBackupPath) {
-    const backupFile = bucket.file(remoteBackupPath);
+    const backupFile = activeBucket.file(remoteBackupPath);
     const [backupExists] = await backupFile.exists();
     if (!backupExists) {
       throw new PublishError(
@@ -459,12 +550,12 @@ async function restoreRemoteStorageZip(context: {
         'REMOTE_BACKUP_MISSING'
       );
     }
-    await backupFile.copy(bucket.file(remoteDestination));
+    await backupFile.copy(activeBucket.file(remoteDestination));
     return;
   }
 
   if (!hadPreviousRemote) {
-    await bucket
+    await activeBucket
       .file(remoteDestination)
       .delete({ ignoreNotFound: true })
       .catch(() => {});
@@ -502,32 +593,38 @@ app.post('/api/games/upload', verifyAdmin, upload.single('zip'), async (req, res
         publishId,
         lockToken: publishId,
         onBeforeLocalCommit: async ({ compiledZipPath: zipToUpload }) => {
-          const remoteFile = bucket.file(destination);
-          // Mandatory backup of existing remote ZIP before replacement
+          const storageAvailable = await isStorageBucketAvailable();
+          if (!storageAvailable) {
+            console.warn(
+              `[Storage] Firebase Storage indisponível (bucket "${storageState.resolvedBucket}" não encontrado). O jogo "${slug}" será publicado localmente.`
+            );
+            return {
+              hadPreviousRemote: false,
+              remoteBackupPath: null,
+              remoteDestination: destination,
+            };
+          }
+
+          const activeBucket = getActiveBucket();
+          const remoteFile = activeBucket.file(destination);
+          // Optional backup of existing remote ZIP before replacement
           try {
             const [exists] = await remoteFile.exists();
             if (exists) {
               hadPreviousRemote = true;
-              await remoteFile.copy(bucket.file(backupDestination));
-              const [backupVerified] = await bucket.file(backupDestination).exists();
-              if (!backupVerified) {
-                throw new Error('Cópia de backup remoto não foi confirmada no Storage.');
+              await remoteFile.copy(activeBucket.file(backupDestination));
+              const [backupVerified] = await activeBucket.file(backupDestination).exists();
+              if (backupVerified) {
+                storageBackupCreated = true;
               }
-              storageBackupCreated = true;
             }
           } catch (backupErr: any) {
             const msg = String(backupErr?.message || backupErr);
-            console.error(`[Storage] Falha ao proteger backup remoto de ${slug}:`, msg);
-            throw new PublishError(
-              'Falha ao criar backup de segurança da versão anterior no Firebase Storage. A publicação foi cancelada para preservar o jogo atual.',
-              502,
-              'REMOTE_BACKUP_FAILED',
-              msg
-            );
+            console.warn(`[Storage] Não foi possível criar backup remoto para ${slug}:`, msg);
           }
 
           try {
-            await bucket.upload(zipToUpload, {
+            await activeBucket.upload(zipToUpload, {
               destination,
               metadata: {
                 contentType: 'application/zip',
@@ -537,20 +634,15 @@ app.post('/api/games/upload', verifyAdmin, upload.single('zip'), async (req, res
             storageUploaded = true;
           } catch (storageErr: any) {
             const msg = String(storageErr?.message || storageErr);
-            console.error(`[Storage] Falha obrigatória ao salvar ${destination} no Firebase Storage:`, msg);
+            console.warn(`[Storage] Falha ao sincronizar ${destination} no Firebase Storage:`, msg);
+            markBucketUnavailable(msg);
             if (storageBackupCreated) {
               try {
-                await bucket.file(backupDestination).copy(bucket.file(destination));
+                await activeBucket.file(backupDestination).copy(activeBucket.file(destination));
               } catch (restoreErr: any) {
-                console.error(`[Storage] Falha ao restaurar ${destination} após erro de upload:`, restoreErr?.message || restoreErr);
+                console.error(`[Storage] Falha ao restaurar ${destination}:`, restoreErr?.message || restoreErr);
               }
             }
-            throw new PublishError(
-              'Falha ao salvar o pacote ZIP no Firebase Storage. A publicação foi cancelada e nenhuma versão anterior foi substituída.',
-              502,
-              'STORAGE_UPLOAD_FAILED',
-              msg
-            );
           }
 
           return {
@@ -564,6 +656,10 @@ app.post('/api/games/upload', verifyAdmin, upload.single('zip'), async (req, res
 
     compiledZipPath = result.compiledZipPath;
 
+    const storageWarning = storageUploaded
+      ? undefined
+      : `O bucket do Firebase Storage (${storageState.resolvedBucket}) não foi encontrado no projeto Firebase "${firebaseConfig.projectId}". O jogo foi publicado e está 100% ativo localmente. Para ativar backups na nuvem, acesse o Console do Firebase e ative o Cloud Storage.`;
+
     return res.json({
       success: true,
       publishId: result.publishId,
@@ -575,7 +671,8 @@ app.post('/api/games/upload', verifyAdmin, upload.single('zip'), async (req, res
       projectType: result.projectType,
       projectTypeLabel: result.projectTypeLabel,
       compiled: result.compiled,
-      storageSynced: true,
+      storageSynced: storageUploaded,
+      storageWarning,
       warnings: result.warnings,
     });
   } catch (err: any) {
@@ -650,7 +747,13 @@ app.post('/api/games/publish/:publishId/confirm', verifyAdmin, async (req, res) 
       firestoreDocId,
       retainCount: DEFAULT_RETAINED_BACKUPS,
       onDeleteRemoteBackup: async (remoteBackupPath) => {
-        await bucket.file(remoteBackupPath).delete({ ignoreNotFound: true });
+        try {
+          if (await isStorageBucketAvailable()) {
+            await getActiveBucket().file(remoteBackupPath).delete({ ignoreNotFound: true });
+          }
+        } catch {
+          // Ignore remote cleanup errors if bucket is unavailable
+        }
       },
     });
     return res.json({
@@ -731,8 +834,10 @@ app.get('/api/games/:slug/backups', verifyAdmin, async (req, res) => {
   const localRecords = listBackupsForSlug(baseBackupsDir, slug);
   let remoteBackups: string[] = [];
   try {
-    const [files] = await bucket.getFiles({ prefix: `games/.backups/${slug}/` });
-    remoteBackups = files.map((f) => f.name).sort().reverse();
+    if (await isStorageBucketAvailable()) {
+      const [files] = await getActiveBucket().getFiles({ prefix: `games/.backups/${slug}/` });
+      remoteBackups = files.map((f) => f.name).sort().reverse();
+    }
   } catch {
     // Storage listing unavailable in local-only mode
   }
@@ -771,27 +876,30 @@ app.post('/api/games/:slug/restore', verifyAdmin, async (req, res) => {
     // Fallback to remote Firebase Storage backups if local container restarted
     if (err instanceof PublishError && err.code === 'BACKUP_NOT_FOUND' && !publishId) {
       try {
-        const [files] = await bucket.getFiles({ prefix: `games/.backups/${slug}/` });
-        const latestRemote = files
-          .filter((f) => f.name.endsWith('.zip'))
-          .sort((a, b) => b.name.localeCompare(a.name))[0];
-        if (latestRemote) {
-          const restoreOpId = `remote-restore-${Date.now()}`;
-          await withSlugLock(slug, restoreOpId, async () => {
-            await latestRemote.copy(bucket.file(`games/${slug}.zip`));
-            const targetDir = path.join(baseGamesDir, slug);
-            if (fs.existsSync(targetDir)) {
-              fs.rmSync(targetDir, { recursive: true, force: true });
-            }
-            await ensureGameExtracted(slug);
-          });
-          return res.json({
-            success: true,
-            slug,
-            restoredLocal: true,
-            restoredRemote: true,
-            restoredFromRemoteBackup: latestRemote.name,
-          });
+        if (await isStorageBucketAvailable()) {
+          const activeBucket = getActiveBucket();
+          const [files] = await activeBucket.getFiles({ prefix: `games/.backups/${slug}/` });
+          const latestRemote = files
+            .filter((f) => f.name.endsWith('.zip'))
+            .sort((a, b) => b.name.localeCompare(a.name))[0];
+          if (latestRemote) {
+            const restoreOpId = `remote-restore-${Date.now()}`;
+            await withSlugLock(slug, restoreOpId, async () => {
+              await latestRemote.copy(activeBucket.file(`games/${slug}.zip`));
+              const targetDir = path.join(baseGamesDir, slug);
+              if (fs.existsSync(targetDir)) {
+                fs.rmSync(targetDir, { recursive: true, force: true });
+              }
+              await ensureGameExtracted(slug);
+            });
+            return res.json({
+              success: true,
+              slug,
+              restoredLocal: true,
+              restoredRemote: true,
+              restoredFromRemoteBackup: latestRemote.name,
+            });
+          }
         }
       } catch (remoteErr: any) {
         console.error(`[Restore] Falha ao restaurar backup remoto de ${slug}:`, remoteErr?.message || remoteErr);
@@ -843,6 +951,104 @@ app.post('/api/games/verify', verifyAdmin, upload.single('zip'), async (req, res
   } finally {
     safeUnlink(req.file?.path);
   }
+});
+
+// Unified image upload for game covers and banners
+async function handleImageUpload(req: express.Request, res: express.Response) {
+  if (!req.file) {
+    return res.status(400).json({ success: false, error: 'Nenhum arquivo de imagem enviado.', code: 'MISSING_FILE' });
+  }
+
+  const allowedMimes = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/svg+xml', 'image/gif'];
+  if (!allowedMimes.includes(req.file.mimetype)) {
+    safeUnlink(req.file.path);
+    return res.status(400).json({
+      success: false,
+      error: 'Formato de imagem inválido. Formatos aceitos: PNG, JPG, WebP e SVG.',
+      code: 'INVALID_IMAGE_TYPE',
+    });
+  }
+
+  const isBanner = req.query?.type === 'banner';
+  const rawTitle = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  const slug = rawTitle ? sanitizeSlug(rawTitle) : (isBanner ? 'banner' : 'cover');
+  const ext = path.extname(req.file.originalname) || (req.file.mimetype === 'image/png' ? '.png' : req.file.mimetype === 'image/webp' ? '.webp' : '.jpg');
+  const filename = `${slug}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${ext}`;
+
+  try {
+    const isAvailable = await isStorageBucketAvailable();
+    if (isAvailable) {
+      const activeBucket = getActiveBucket();
+      const destination = isBanner ? `banners/${filename}` : `covers/${filename}`;
+
+      await activeBucket.upload(req.file.path, {
+        destination,
+        metadata: {
+          contentType: req.file.mimetype,
+          cacheControl: 'public, max-age=31536000',
+        },
+      });
+
+      const downloadUrl = `https://firebasestorage.googleapis.com/v0/b/${activeBucket.name}/o/${encodeURIComponent(destination)}?alt=media`;
+
+      return res.json({
+        success: true,
+        imageUrl: downloadUrl,
+        storage: 'firebase',
+        bucket: activeBucket.name,
+        path: destination,
+        message: 'Imagem enviada com sucesso para o Firebase Storage!',
+      });
+    }
+
+    // Local fallback: save into public/assets/covers or public/assets/banners
+    const targetDir = isBanner ? localBannersDir : localCoversDir;
+    const targetPath = path.join(targetDir, filename);
+    fs.copyFileSync(req.file.path, targetPath);
+
+    const publicUrl = isBanner ? `/assets/banners/${filename}` : `/assets/covers/${filename}`;
+
+    return res.json({
+      success: true,
+      imageUrl: publicUrl,
+      storage: 'local',
+      storageWarning: `O bucket do Firebase Storage (${storageState.resolvedBucket}) ainda não foi criado no Console do Firebase. A imagem foi salva localmente e já está funcionando no catálogo!`,
+      message: 'Capa/imagem salva localmente com sucesso!',
+    });
+  } catch (err: any) {
+    console.error('[UploadImage] Falha ao processar upload de imagem:', err?.message || err);
+    return res.status(500).json({
+      success: false,
+      error: 'Erro interno ao salvar imagem.',
+      details: err?.message,
+    });
+  } finally {
+    safeUnlink(req.file.path);
+  }
+}
+
+app.post('/api/upload/image', verifyAdmin, upload.single('image'), handleImageUpload);
+app.post('/api/games/upload-cover', verifyAdmin, upload.single('image'), handleImageUpload);
+
+// Storage configuration & diagnostic status
+app.get('/api/storage/status', async (req, res) => {
+  const force = req.query.check === 'true';
+  const available = await isStorageBucketAvailable(force);
+
+  return res.json({
+    ok: true,
+    projectId: firebaseConfig.projectId,
+    configuredBucket: firebaseConfig.storageBucket,
+    resolvedBucket: storageState.resolvedBucket,
+    available,
+    candidatesTested: storageState.candidatesTested,
+    lastCheckedAt: storageState.lastCheckedAt ? new Date(storageState.lastCheckedAt).toISOString() : null,
+    lastError: storageState.lastError,
+    consoleUrl: `https://console.firebase.google.com/project/${firebaseConfig.projectId}/storage`,
+    instructions: available
+      ? 'Firebase Storage ativo e conectado.'
+      : 'O bucket do Firebase Storage não existe no projeto Google Cloud/Firebase. Acesse o console e clique em "Começar" (Get Started) para criá-lo.',
+  });
 });
 
 // Redirect /games/:slug -> /games/:slug/ so relative assets resolve properly
