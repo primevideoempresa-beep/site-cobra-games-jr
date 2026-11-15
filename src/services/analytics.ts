@@ -138,16 +138,20 @@ export class AnalyticsService {
     if (!this.visitorId) return;
     try {
       const visitorRef = doc(db, 'visitors', this.visitorId);
-      await setDoc(visitorRef, {
+      const existing = await getDoc(visitorRef).catch(() => null);
+      const payload: Record<string, any> = {
         id: this.visitorId,
-        firstVisit: serverTimestamp(),
         lastVisit: serverTimestamp(),
         userAgent: (navigator.userAgent || 'Unknown').slice(0, 500),
         device: this.getDeviceType(),
         browser: this.getBrowser(),
         region: 'Unknown',
-        country: 'Unknown'
-      }, { merge: true });
+        country: 'Unknown',
+      };
+      if (!existing || !existing.exists()) {
+        payload.firstVisit = serverTimestamp();
+      }
+      await setDoc(visitorRef, payload, { merge: true });
     } catch (e) {
       // Ignorar silenciosamente falhas de rede transitórias no profile
     }
@@ -157,14 +161,18 @@ export class AnalyticsService {
     if (!this.visitorId || !this.sessionId) return;
     try {
       const sessionRef = doc(db, 'sessions', this.sessionId);
-      await setDoc(sessionRef, {
+      const existing = await getDoc(sessionRef).catch(() => null);
+      const payload: Record<string, any> = {
         id: this.sessionId,
         visitorId: this.visitorId,
-        startTime: serverTimestamp(),
         lastActive: serverTimestamp(),
         device: this.getDeviceType(),
-        browser: this.getBrowser()
-      }, { merge: true });
+        browser: this.getBrowser(),
+      };
+      if (!existing || !existing.exists()) {
+        payload.startTime = serverTimestamp();
+      }
+      await setDoc(sessionRef, payload, { merge: true });
     } catch (e) {
       // Ignorar silenciosamente falhas de rede transitórias na sessão
     }

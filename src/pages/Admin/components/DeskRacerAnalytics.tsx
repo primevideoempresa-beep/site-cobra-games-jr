@@ -52,15 +52,19 @@ export const DeskRacerAnalytics: React.FC<DeskRacerAnalyticsProps> = ({ stats, e
   const getEventBadge = (type: string) => {
     switch(type) {
       case 'desk_racer_race_start':
+      case 'game_start':
         return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-blue-500/10 text-blue-400 border border-blue-500/20">Largada</span>;
       case 'desk_racer_lap_complete':
         return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">Volta Concluída</span>;
       case 'desk_racer_race_finish':
+      case 'game_finish':
         return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Chegada Final</span>;
       case 'desk_racer_replay':
         return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-orange-500/10 text-orange-400 border border-orange-500/20">Replay</span>;
       case 'desk_racer_camera_switch':
         return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-purple-500/10 text-purple-400 border border-purple-500/20">Câmera</span>;
+      case 'desk_racer_retention_heartbeat':
+        return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-teal-500/10 text-teal-400 border border-teal-500/20">Heartbeat</span>;
       default:
         return <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-zinc-800 text-zinc-400">{type}</span>;
     }
@@ -69,15 +73,19 @@ export const DeskRacerAnalytics: React.FC<DeskRacerAnalyticsProps> = ({ stats, e
   const getEventDetail = (event: any) => {
     switch(event.type) {
       case 'desk_racer_race_start':
+      case 'game_start':
         return `Coorte: ${event.retentionCohort || 'D0'} • Corrida #${event.careerRaceNumber || 1} • Câmera ${event.camera || '1'}`;
       case 'desk_racer_lap_complete':
         return `Volta ${event.lapNumber || '1'} em ${event.lapTime ? event.lapTime + 's' : 'N/A'}${event.bestLap ? ` (Melhor: ${event.bestLap}s)` : ''}`;
       case 'desk_racer_race_finish':
-        return `Tempo Total: ${event.totalTime ? event.totalTime + 's' : 'N/A'} • Melhor Volta: ${event.bestLap ? event.bestLap + 's' : 'N/A'}`;
+      case 'game_finish':
+        return `Tempo Total: ${event.totalTime ? event.totalTime + 's' : event.durationSeconds ? event.durationSeconds + 's' : 'N/A'} • Melhor Volta: ${event.bestLap ? event.bestLap + 's' : 'N/A'}`;
       case 'desk_racer_replay':
         return 'Jogador optou por reiniciar a corrida na tela final';
       case 'desk_racer_camera_switch':
         return `Alternou para Câmera ${event.camera || '1'}`;
+      case 'desk_racer_retention_heartbeat':
+        return `Sessão ativa em andamento (${event.durationSeconds || 0}s)`;
       default:
         return 'Evento telemétrico registrado';
     }

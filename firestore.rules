@@ -49,30 +49,101 @@ service cloud.firestore {
     }
 
     // Helper functions for input validation and anti-resource poisoning
-    function isValidVisitor(data) {
-      return (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+    function isValidVisitor(data, visitorId) {
+      return data.keys().hasOnly(['id', 'firstVisit', 'lastVisit', 'userAgent', 'device', 'browser', 'region', 'country']) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128 && data.id == visitorId)) &&
+        (!('firstVisit' in data) || data.firstVisit is timestamp) &&
+        (!('lastVisit' in data) || data.lastVisit is timestamp) &&
         (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 500)) &&
+        (!('device' in data) || (data.device is string && data.device.size() <= 50)) &&
+        (!('browser' in data) || (data.browser is string && data.browser.size() <= 50)) &&
+        (!('region' in data) || (data.region is string && data.region.size() <= 80)) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 80));
+    }
+
+    function isValidSession(data, sessionId) {
+      return data.keys().hasOnly(['id', 'visitorId', 'startTime', 'endTime', 'lastActive', 'device', 'browser']) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128 && data.id == sessionId)) &&
+        (!('visitorId' in data) || (data.visitorId is string && data.visitorId.size() <= 128)) &&
+        (!('startTime' in data) || data.startTime is timestamp) &&
+        (!('endTime' in data) || data.endTime is timestamp) &&
+        (!('lastActive' in data) || data.lastActive is timestamp) &&
         (!('device' in data) || (data.device is string && data.device.size() <= 50)) &&
         (!('browser' in data) || (data.browser is string && data.browser.size() <= 50));
     }
 
-    function isValidSession(data) {
-      return (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
-        (!('visitorId' in data) || (data.visitorId is string && data.visitorId.size() <= 128));
-    }
-
     function isValidEvent(data) {
       return data.keys().hasAll(['type']) &&
-        data.type is string && data.type.size() <= 64 &&
+        data.keys().size() <= 20 &&
+        data.type is string && data.type.size() > 0 && data.type.size() <= 64 &&
+        (!('visitorId' in data) || (data.visitorId is string && data.visitorId.size() <= 128)) &&
+        (!('sessionId' in data) || (data.sessionId is string && data.sessionId.size() <= 128)) &&
         (!('gameId' in data) || (data.gameId is string && data.gameId.size() <= 64)) &&
         (!('page' in data) || (data.page is string && data.page.size() <= 500));
     }
 
     function isValidLog(data) {
       return data.keys().hasAll(['category', 'level', 'message']) &&
-        data.category is string && data.category.size() <= 50 &&
-        data.level is string && data.level.size() <= 20 &&
-        data.message is string && data.message.size() <= 1000;
+        data.keys().hasOnly(['category', 'level', 'message', 'details', 'userEmail', 'userAgent', 'timestamp']) &&
+        data.category in ['auth', 'navigation', 'database', 'performance', 'general'] &&
+        data.level in ['info', 'warn', 'error', 'critical'] &&
+        data.message is string && data.message.size() <= 1000 &&
+        (!('userEmail' in data) || data.userEmail == null || (data.userEmail is string && data.userEmail.size() <= 120)) &&
+        (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 300));
+    }
+
+    function isValidGame(data) {
+      return data.keys().hasAll(['title', 'category']) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 150 &&
+        data.category is string && data.category.size() > 0 && data.category.size() <= 60 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+        (!('stats' in data) || (data.stats is string && data.stats.size() <= 200)) &&
+        (!('image' in data) || (data.image is string && data.image.size() <= 950000)) &&
+        (!('icon' in data) || (data.icon is string && data.icon.size() <= 950000)) &&
+        (!('iframeUrl' in data) || (data.iframeUrl is string && data.iframeUrl.size() <= 1000)) &&
+        (!('playStoreUrl' in data) || (data.playStoreUrl is string && data.playStoreUrl.size() <= 500)) &&
+        (!('appStoreUrl' in data) || (data.appStoreUrl is string && data.appStoreUrl.size() <= 500)) &&
+        (!('version' in data) || (data.version is string && data.version.size() <= 40)) &&
+        (!('maintenanceMessage' in data) || (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 500)) &&
+        (!('isFeatured' in data) || data.isFeatured is bool) &&
+        (!('isUnderMaintenance' in data) || data.isUnderMaintenance is bool) &&
+        (!('active' in data) || data.active is bool) &&
+        (!('order' in data) || data.order is int || data.order is float);
+    }
+
+    function isValidBanner(data) {
+      return data.keys().hasAll(['title', 'imageUrl']) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+        data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 950000 &&
+        (!('badge' in data) || (data.badge is string && data.badge.size() <= 60)) &&
+        (!('badgeColor' in data) || (data.badgeColor is string && data.badgeColor.size() <= 100)) &&
+        (!('badgeIcon' in data) || data.badgeIcon in ['sparkles', 'flame', 'grid']) &&
+        (!('highlight' in data) || (data.highlight is string && data.highlight.size() <= 120)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+        (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 100)) &&
+        (!('ctaText' in data) || (data.ctaText is string && data.ctaText.size() <= 80)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 80)) &&
+        (!('active' in data) || data.active is bool) &&
+        (!('order' in data) || data.order is int || data.order is float);
+    }
+
+    function isValidAdminSecurity(data) {
+      return data.keys().hasAll(['enabled']) &&
+        data.keys().hasOnly(['enabled', 'secret', 'backupCodes', 'usedBackupCodes', 'updatedAt', 'enabledAt']) &&
+        data.enabled is bool &&
+        (!('secret' in data) || (data.secret is string && data.secret.size() <= 128)) &&
+        (!('backupCodes' in data) || data.backupCodes is list) &&
+        (!('usedBackupCodes' in data) || data.usedBackupCodes is list);
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['email', 'message', 'createdAt', 'status']) &&
+        data.keys().hasOnly(['name', 'email', 'message', 'status', 'createdAt']) &&
+        (!('name' in data) || (data.name is string && data.name.size() <= 120)) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.message is string && data.message.size() > 0 && data.message.size() <= 2000 &&
+        data.status == 'new' &&
+        data.createdAt == request.time;
     }
 
     // Default deny all undefined paths
@@ -83,14 +154,19 @@ service cloud.firestore {
     // Visitors collection: Read is restricted to admin (prevents public scraping of user agents & visit history)
     match /visitors/{visitorId} {
       allow get, list: if isAdmin();
-      allow create, update: if isValidId(visitorId) && isValidVisitor(request.resource.data);
+      allow create: if isValidId(visitorId) && isValidVisitor(request.resource.data, visitorId);
+      allow update: if isValidId(visitorId) && isValidVisitor(request.resource.data, visitorId) &&
+        (!('firstVisit' in resource.data) || request.resource.data.firstVisit == resource.data.firstVisit);
       allow delete: if isAdmin();
     }
 
     // Sessions collection: Read is restricted to admin
     match /sessions/{sessionId} {
       allow get, list: if isAdmin();
-      allow create, update: if isValidId(sessionId) && isValidSession(request.resource.data);
+      allow create: if isValidId(sessionId) && isValidSession(request.resource.data, sessionId);
+      allow update: if isValidId(sessionId) && isValidSession(request.resource.data, sessionId) &&
+        (!('startTime' in resource.data) || request.resource.data.startTime == resource.data.startTime) &&
+        (!('visitorId' in resource.data) || request.resource.data.visitorId == resource.data.visitorId);
       allow delete: if isAdmin();
     }
 
@@ -135,28 +211,36 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // Contact messages: Public creation allowed with strict schema; read/update/delete strictly admin
+    match /contact_messages/{messageId} {
+      allow create: if isValidId(messageId) && isValidContactMessage(request.resource.data);
+      allow get, list, update, delete: if isAdmin();
+    }
+
     // FCM Notification Tokens: strictly admin access with ID validation
     match /fcm_tokens/{tokenId} {
       allow read, write: if isAdmin() && isValidId(tokenId);
     }
 
-    // Games catalog: Public read, writes and mutations strictly admin
+    // Games catalog: Public read, mutations strictly admin
     match /games/{gameId} {
       allow get, list: if true;
-      allow write: if isAdmin() && isValidId(gameId);
+      allow create, update: if isAdmin() && isValidId(gameId) && isValidGame(request.resource.data);
       allow delete: if isAdmin();
     }
 
-    // Banners collection: Public read, writes strictly admin
+    // Banners collection: Public read, mutations strictly admin
     match /banners/{bannerId} {
       allow get, list: if true;
-      allow write: if isAdmin() && isValidId(bannerId);
+      allow create, update: if isAdmin() && isValidId(bannerId) && isValidBanner(request.resource.data);
       allow delete: if isAdmin();
     }
 
     // Admin Security & 2FA Configuration: Completely locked down to verified admin only
     match /admin_security/{docId} {
-      allow read, write: if isAdmin() && isValidId(docId);
+      allow read: if isAdmin() && isValidId(docId);
+      allow create, update: if isAdmin() && isValidId(docId) && isValidAdminSecurity(request.resource.data);
+      allow delete: if isAdmin();
     }
 
     // Authorized Admins: Metadata for role validation (strictly non-public, owner-bootstrapped only)

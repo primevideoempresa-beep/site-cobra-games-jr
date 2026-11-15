@@ -17,7 +17,7 @@ import { CookiePolicyModal } from './components/CookiePolicyModal';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { TermsOfUseModal } from './components/TermsOfUseModal';
-import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from './lib/firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { otherGames } from './data';
@@ -132,6 +132,7 @@ const Navbar = () => {
       {isOpen && (
         <div className="md:hidden border-t border-blue-800 bg-blue-900/98 backdrop-blur-lg px-5 py-5 space-y-3 shadow-2xl animate-in slide-in-from-top-2 duration-200">
           <a href="#destaques" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-cyan-300 hover:bg-blue-800 font-semibold text-base transition-colors">Destaques</a>
+          <a href="#principais" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Principais</a>
           <a href="#jogos" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Jogos</a>
           <a href="#contatos" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Contatos</a>
           <div className="px-3 pt-1">
@@ -181,7 +182,7 @@ const HeroAndStats = ({ onNavigateToCategory }: { onNavigateToCategory?: (catego
       <BannerCarousel onNavigateToCategory={onNavigateToCategory} />
     </div>
 
-    <section className="py-8 sm:py-10 border-t border-blue-800/50">
+    <section id="principais" className="py-8 sm:py-10 border-t border-blue-800/50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 text-center divide-y md:divide-y-0 md:divide-x divide-blue-800/50">
         <div className="py-3">
           <div className="text-2xl sm:text-3xl md:text-4xl font-black text-white mb-1 font-mono tabular-nums">10B +</div>
@@ -221,22 +222,25 @@ const OtherGames: React.FC<OtherGamesProps> = ({
   
   useEffect(() => {
     try {
-      const q = query(collection(db, 'games'), orderBy('order', 'asc'));
-      const unsub = onSnapshot(q, (snap) => {
-        if (!snap.empty) {
-          const remoteGames = snap.docs.map(doc => {
+      const unsub = onSnapshot(collection(db, 'games'), (snap) => {
+        const remoteGames = snap.docs
+          .map(doc => {
             const data = doc.data();
             return {
               id: doc.id,
               ...data,
               // Fallback for iframeUrl if title contains cobra and iframeUrl is empty
               iframeUrl: data.iframeUrl || (data.title?.toLowerCase().includes('cobra') ? '/cobra-pro-max.html' : '')
-            };
+            } as any;
+          })
+          .filter(g => g.active !== false)
+          .sort((a, b) => {
+            const orderA = typeof a.order === 'number' ? a.order : 999;
+            const orderB = typeof b.order === 'number' ? b.order : 999;
+            if (orderA !== orderB) return orderA - orderB;
+            return String(a.title || '').localeCompare(String(b.title || ''));
           });
-          setGames(remoteGames);
-        } else {
-          setGames(otherGames);
-        }
+        setGames(remoteGames);
         setLoading(false);
       }, (err) => {
         console.warn('Error fetching Firestore games, using local catalog:', err);
@@ -272,27 +276,19 @@ const OtherGames: React.FC<OtherGamesProps> = ({
     }
   };
 
-  const handleStoreClick = (game: any, store: 'play' | 'apple') => {
+  const getStoreUrl = (game: any, store: 'play' | 'apple') => {
     const titleStr = String(game?.title || 'game');
     const url = store === 'play' ? game?.playStoreUrl : game?.appStoreUrl;
-    if (url) {
-      try {
-        window.open(url, '_blank', 'noopener,noreferrer');
-      } catch (e) {
-        console.warn('Could not open store url:', e);
-      }
-    } else {
-      const query = encodeURIComponent(titleStr);
-      const searchUrl = store === 'play' 
-        ? `https://play.google.com/store/search?q=${query}&c=apps`
-        : `https://apps.apple.com/search?term=${query}`;
-      try {
-        window.open(searchUrl, '_blank', 'noopener,noreferrer');
-      } catch (e) {
-        console.warn('Could not open search url:', e);
-      }
-    }
+    if (url) return url;
+    const queryTerm = encodeURIComponent(titleStr);
+    return store === 'play'
+      ? `https://play.google.com/store/search?q=${queryTerm}&c=apps`
+      : `https://apps.apple.com/search?term=${queryTerm}`;
+  };
+
+  const trackStoreClick = (game: any, store: 'play' | 'apple') => {
     try {
+      const titleStr = String(game?.title || 'game');
       const slug = String(game?.id || titleStr).replace(/[^a-zA-Z0-9_\-]/g, '_').toLowerCase();
       AnalyticsService.trackGameClick(`${slug}_${store}store`);
     } catch (e) {
@@ -416,22 +412,26 @@ const OtherGames: React.FC<OtherGamesProps> = ({
                   </button>
                 )}
                 <div className="flex items-center justify-center gap-4">
-                  <button
-                    type="button"
-                    onClick={() => handleStoreClick(game, 'play')}
-                    className="text-[10px] sm:text-xs font-bold text-slate-400 hover:text-slate-900 cursor-pointer flex items-center gap-1 transition-colors bg-transparent border-0 p-0"
+                  <a
+                    href={getStoreUrl(game, 'play')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackStoreClick(game, 'play')}
+                    className="text-[10px] sm:text-xs font-bold text-slate-400 hover:text-slate-900 cursor-pointer flex items-center gap-1 transition-colors"
                   >
                     <PlaySquare className="w-3 h-3 shrink-0"/>
                     <span>Google Play</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleStoreClick(game, 'apple')}
-                    className="text-[10px] sm:text-xs font-bold text-slate-400 hover:text-slate-900 cursor-pointer flex items-center gap-1 transition-colors bg-transparent border-0 p-0"
+                  </a>
+                  <a
+                    href={getStoreUrl(game, 'apple')}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackStoreClick(game, 'apple')}
+                    className="text-[10px] sm:text-xs font-bold text-slate-400 hover:text-slate-900 cursor-pointer flex items-center gap-1 transition-colors"
                   >
                     <Apple className="w-3 h-3 shrink-0"/>
                     <span>App Store</span>
-                  </button>
+                  </a>
                 </div>
               </div>
             </div>
@@ -458,6 +458,8 @@ const ContactAndFooter = ({
 }) => {
   const [formData, setFormData] = useState({ name: '', email: '', message: '' });
   const [errors, setErrors] = useState({ email: '', message: '' });
+  const [submitError, setSubmitError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const submitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -467,33 +469,57 @@ const ContactAndFooter = ({
     };
   }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     let valid = true;
     const newErrors = { email: '', message: '' };
+    const trimmedEmail = formData.email.trim();
+    const trimmedMessage = formData.message.trim();
+    const trimmedName = formData.name.trim();
 
-    if (!formData.email) {
+    if (!trimmedEmail) {
       newErrors.email = 'E-mail é obrigatório.';
       valid = false;
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       newErrors.email = 'Por favor, insira um e-mail válido.';
       valid = false;
     }
 
-    if (!formData.message.trim()) {
+    if (!trimmedMessage) {
       newErrors.message = 'A mensagem não pode estar vazia.';
+      valid = false;
+    } else if (trimmedMessage.length > 2000) {
+      newErrors.message = 'A mensagem deve ter no máximo 2000 caracteres.';
       valid = false;
     }
 
     setErrors(newErrors);
+    setSubmitError('');
 
-    if (valid) {
+    if (!valid) return;
+
+    setIsSubmitting(true);
+    try {
+      await addDoc(collection(db, 'contact_messages'), {
+        name: trimmedName.slice(0, 120) || 'Visitante',
+        email: trimmedEmail.slice(0, 160),
+        message: trimmedMessage.slice(0, 2000),
+        status: 'new',
+        createdAt: serverTimestamp(),
+      });
       setIsSubmitted(true);
+      setFormData({ name: '', email: '', message: '' });
       if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
       submitTimerRef.current = setTimeout(() => {
         setIsSubmitted(false);
-        setFormData({ name: '', email: '', message: '' });
-      }, 3000);
+      }, 4000);
+    } catch (err) {
+      console.error('Error submitting contact message:', err);
+      setSubmitError('Não foi possível enviar sua mensagem no momento. Tente novamente em instantes.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -566,10 +592,13 @@ const ContactAndFooter = ({
                    ></textarea>
                    {errors.message && <p className="text-red-400 text-xs sm:text-sm mt-1">{errors.message}</p>}
                  </div>
-                  <button type="submit" className="w-full bg-blue-600 hover:bg-blue-500 text-white rounded-xl px-4 py-3.5 font-bold transition-all min-h-[48px] active:scale-[0.98] cursor-pointer">
-                    <span>Enviar Mensagem</span>
-                  </button>
-                </form>
+                   {submitError && (
+                     <p className="text-red-400 text-xs sm:text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{submitError}</p>
+                   )}
+                   <button type="submit" disabled={isSubmitting} className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white rounded-xl px-4 py-3.5 font-bold transition-all min-h-[48px] active:scale-[0.98] cursor-pointer">
+                     <span>{isSubmitting ? 'Enviando...' : 'Enviar Mensagem'}</span>
+                   </button>
+                 </form>
               )}
            </div>
          </div>
@@ -708,6 +737,7 @@ export default function App() {
         <Route path="/game/:gameId" element={<GamePlayerPage />} />
         <Route path="/admin" element={<ProtectedAdminRoute />} />
         <Route path="/admin/login" element={<AdminLoginPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <ToastNotification />
     </ErrorBoundary>

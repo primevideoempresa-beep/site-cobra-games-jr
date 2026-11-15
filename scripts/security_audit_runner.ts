@@ -379,8 +379,12 @@ async function runAudit() {
   // -------------------------------------------------------------
   try {
     const rules = fs.readFileSync(path.join(process.cwd(), 'firestore.rules'), 'utf-8');
-    const protectsAdminSecurity = rules.includes('match /admin_security/{docId}') && rules.includes('allow read, write: if isAdmin()');
-    const protectsGames = rules.includes('match /games/{gameId}') && rules.includes('allow write: if isAdmin()');
+    const protectsAdminSecurity = rules.includes('match /admin_security/{docId}') &&
+      (rules.includes('allow read, write: if isAdmin()') ||
+        (rules.includes('allow read: if isAdmin()') && rules.includes('allow create, update: if isAdmin()') && rules.includes('isValidAdminSecurity')));
+    const protectsGames = rules.includes('match /games/{gameId}') &&
+      (rules.includes('allow write: if isAdmin()') ||
+        (rules.includes('allow create, update: if isAdmin()') && rules.includes('isValidGame') && rules.includes('allow delete: if isAdmin()')));
     const protectsGameStats = rules.includes('match /game_stats/{gameId}') && rules.includes('hasOnly');
     const protectsSystemLogs = rules.includes('match /system_logs/{logId}') && rules.includes('allow get, list: if isAdmin()');
 

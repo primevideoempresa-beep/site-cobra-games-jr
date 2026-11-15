@@ -16,18 +16,28 @@ import { Clock, BarChart3 } from 'lucide-react';
 interface DashboardChartsProps {
   data: any[];
   gameStats: any[];
+  gamesCatalog?: Array<{ id: string; title?: string }>;
 }
 
-const DashboardCharts: React.FC<DashboardChartsProps> = ({ data, gameStats }) => {
+const DashboardCharts: React.FC<DashboardChartsProps> = ({ data, gameStats, gamesCatalog = [] }) => {
   const getGameName = useCallback((id: string) => {
     switch(id) {
       case 'cobra_pro_max_web': return 'Cobra Pro Max (Web)';
       case 'cobra_pro_max_playstore': return 'Cobra Pro Max (GP)';
       case 'turbo_rush_3d': return 'Turbo Rush 3D';
       case 'desk_racer': return 'Desk Racer';
-      default: return id;
+      default: {
+        const cleanId = id.replace(/_(playstore|appstore)$/, '');
+        const match = gamesCatalog.find((g) => g.id === id || g.id === cleanId);
+        if (match?.title) {
+          if (id.endsWith('_playstore')) return `${match.title} (GP)`;
+          if (id.endsWith('_appstore')) return `${match.title} (App Store)`;
+          return match.title;
+        }
+        return id.replace(/_/g, ' ');
+      }
     }
-  }, []);
+  }, [gamesCatalog]);
 
   const chartData = useMemo(() => {
     return gameStats.map(game => ({

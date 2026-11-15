@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Plus, 
   Edit2, 
@@ -9,10 +9,10 @@ import {
   LayoutDashboard,
   Eye,
   Image as ImageIcon,
-  Link as LinkIcon,
   Sparkles,
   Flame,
-  LayoutGrid
+  LayoutGrid,
+  AlertTriangle
 } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -27,11 +27,15 @@ import {
   updateDoc, 
   deleteDoc, 
   doc, 
-  query, 
-  orderBy,
   serverTimestamp 
 } from 'firebase/firestore';
-import { db } from '../../../lib/firebase';
+import { db, auth } from '../../../lib/firebase';
+import {
+  OperationType,
+  buildFirestoreErrorInfo,
+  getFriendlyFirestoreErrorMessage,
+} from '../../../lib/firestoreError';
+import { LoggerService } from '../../../services/logger';
 import { uploadImageFile } from '../../../lib/imageUpload';
 import { toast } from 'sonner';
 
@@ -49,18 +53,6 @@ interface Banner {
   category: string;
   active: boolean;
   order: number;
-}
-
-const MAX_INLINE_IMAGE_BYTES = 700 * 1024;
-
-function validateInlineImageFile(file: File): string | null {
-  if (!file.type.startsWith('image/')) {
-    return 'Selecione um arquivo de imagem válido (PNG, JPG, WebP, SVG).';
-  }
-  if (file.size > MAX_INLINE_IMAGE_BYTES) {
-    return 'A imagem excede o limite de 700 KB para salvamento direto. Reduza o tamanho ou informe uma URL externa.';
-  }
-  return null;
 }
 
 export const BannerManager = () => {
@@ -87,22 +79,26 @@ export const BannerManager = () => {
   });
 
   useEffect(() => {
-    const q = query(collection(db, 'banners'), orderBy('order', 'asc'));
-    const unsub = onSnapshot(q, (snap) => {
-      setBanners(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Banner)));
-      setLoading(false);
-    });
+    const unsub = onSnapshot(
+      collection(db, 'banners'),
+      (snap) => {
+        const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as Banner));
+        list.sort((a, b) => (typeof a.order === 'number' ? a.order : 999) - (typeof b.order === 'number' ? b.order : 999));
+        setBanners(list);
+        setLoading(false);
+      },
+      (err) => {
+        const info = buildFirestoreErrorInfo(err, OperationType.LIST, 'banners');
+        console.error('Error listening banners collection:', info);
+        toast.error(getFriendlyFirestoreErrorMessage(err, 'Erro ao carregar banners'));
+        setLoading(false);
+      }
+    );
     return unsub;
   }, []);
 
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
-    };
-  }, []);
+  const [bannerToDelete, setBannerToDelete] = useState<Banner | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const handleOpenModal = (banner?: Banner) => {
     if (banner) {
@@ -138,27 +134,45 @@ export const BannerManager = () => {
     setIsSaving(true);
     try {
       const { id: _ignoredId, ...bannerFields } = formData;
+      const numericOrder = Number.isFinite(Number(bannerFields.order)) ? Math.max(0, Math.trunc(Number(bannerFields.order))) : 0;
       const cleanPayload = Object.fromEntries(
-        Object.entries(bannerFields).filter(([, value]) => value !== undefined)
+        Object.entries({
+          ...bannerFields,
+          order: numericOrder,
+        }).filter(([, value]) => value !== undefined)
       );
       if (editingBanner) {
         await updateDoc(doc(db, 'banners', editingBanner.id), {
           ...cleanPayload,
           updatedAt: serverTimestamp()
         });
+        await LoggerService.log({
+          category: 'database',
+          level: 'info',
+          message: `Banner atualizado: "${formData.title}"`,
+          details: { bannerId: editingBanner.id },
+          userEmail: auth.currentUser?.email,
+        });
         toast.success('Banner atualizado com sucesso');
       } else {
-        await addDoc(collection(db, 'banners'), {
+        const createdRef = await addDoc(collection(db, 'banners'), {
           ...cleanPayload,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
+        });
+        await LoggerService.log({
+          category: 'database',
+          level: 'info',
+          message: `Novo banner criado: "${formData.title}"`,
+          details: { bannerId: createdRef.id },
+          userEmail: auth.currentUser?.email,
         });
         toast.success('Banner adicionado com sucesso');
       }
       setIsModalOpen(false);
     } catch (err: any) {
       console.error('Error saving banner:', err);
-      toast.error('Erro ao salvar banner. Verifique suas permissões de administrador.');
+      toast.error(getFriendlyFirestoreErrorMessage(err, 'Erro ao salvar banner.'));
     } finally {
       setIsSaving(false);
     }
@@ -183,14 +197,27 @@ export const BannerManager = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const confirmDeleteBanner = async () => {
+    if (!bannerToDelete || isDeleting) return;
+    setIsDeleting(true);
+    const target = bannerToDelete;
     try {
-      await deleteDoc(doc(db, 'banners', id));
-      toast.success('Banner removido');
-      setDeletingId(null);
+      await deleteDoc(doc(db, 'banners', target.id));
+      await LoggerService.log({
+        category: 'database',
+        level: 'warn',
+        message: `Banner excluído: "${target.title}"`,
+        details: { bannerId: target.id },
+        userEmail: auth.currentUser?.email,
+      });
+      setBannerToDelete(null);
+      toast.success(`Banner "${target.title}" excluído com sucesso`);
     } catch (err: any) {
-      console.error('Error deleting banner:', err);
-      toast.error('Erro ao excluir banner. Verifique suas permissões de administrador.');
+      const info = buildFirestoreErrorInfo(err, OperationType.DELETE, `banners/${target.id}`);
+      console.error('Error deleting banner:', info);
+      toast.error(getFriendlyFirestoreErrorMessage(err, 'Erro ao excluir banner.'));
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -287,28 +314,13 @@ export const BannerManager = () => {
                   </button>
                   <button 
                     type="button"
-                    onClick={() => {
-                      if (deletingId === banner.id) {
-                        if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
-                        handleDelete(banner.id);
-                      } else {
-                        setDeletingId(banner.id);
-                        if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
-                        deleteTimerRef.current = setTimeout(() => setDeletingId(null), 3000);
-                      }
-                    }}
-                    className={cn(
-                      "p-2.5 rounded-xl transition-all flex items-center gap-2",
-                      deletingId === banner.id 
-                        ? "bg-red-600 text-white px-4" 
-                        : "bg-zinc-800 hover:bg-red-500/20 text-zinc-400 hover:text-red-500"
-                    )}
-                    title={deletingId === banner.id ? "Confirmar Exclusão" : "Excluir"}
+                    onClick={() => setBannerToDelete(banner)}
+                    className="p-2.5 rounded-xl transition-all flex items-center gap-2 bg-zinc-800 hover:bg-red-500/20 text-zinc-400 hover:text-red-500"
+                    aria-label={`Excluir ${banner.title}`}
+                    title={`Excluir ${banner.title}`}
                   >
                     <Trash2 className="w-4 h-4 shrink-0" />
-                    <span className={deletingId === banner.id ? "text-[10px] font-black uppercase" : "sr-only"}>
-                      {deletingId === banner.id ? 'Confirmar?' : 'Excluir'}
-                    </span>
+                    <span className="sr-only">Excluir</span>
                   </button>
                 </div>
               </div>
@@ -514,6 +526,63 @@ export const BannerManager = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Confirmation Modal for Banner Deletion */}
+      {bannerToDelete && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="delete-banner-title">
+          <div
+            className="absolute inset-0 bg-black/85 backdrop-blur-md"
+            onClick={() => { if (!isDeleting) setBannerToDelete(null); }}
+          />
+          <div className="relative w-full max-w-md bg-zinc-900 border border-red-500/30 rounded-[2rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-6 border-b border-zinc-800 bg-red-500/10 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-red-500/20 text-red-400 rounded-xl border border-red-500/30">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 id="delete-banner-title" className="text-lg font-black text-white">Excluir Banner</h3>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-red-400">Ação Irreversível</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setBannerToDelete(null)}
+                className="p-2 text-zinc-500 hover:text-white disabled:opacity-40 transition-colors"
+                aria-label="Fechar modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-zinc-300 leading-relaxed">
+                Deseja excluir permanentemente o banner{' '}
+                <span className="font-black text-white">"{bannerToDelete.title}"</span>?
+              </p>
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setBannerToDelete(null)}
+                  className="flex-1 px-4 py-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 rounded-xl font-bold text-xs transition-all"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={confirmDeleteBanner}
+                  className="flex-1 px-4 py-3 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-xl font-black text-xs transition-all flex items-center justify-center gap-2"
+                >
+                  {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                  <span>{isDeleting ? 'Excluindo...' : 'Excluir Banner'}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

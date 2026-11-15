@@ -39,9 +39,28 @@
         "id": { "type": "string" },
         "visitorId": { "type": "string" },
         "sessionId": { "type": "string" },
-        "type": { "type": "string", "enum": ["page_view", "game_click", "game_open", "game_download"] },
-        "page": { "type": "string" },
-        "gameId": { "type": "string" },
+        "type": {
+          "type": "string",
+          "enum": [
+            "page_view",
+            "game_click",
+            "game_open",
+            "game_download",
+            "game_start",
+            "game_finish",
+            "game_failure",
+            "game_retention_heartbeat",
+            "desk_racer_lap_complete",
+            "desk_racer_replay",
+            "desk_racer_camera_switch",
+            "desk_racer_sound_toggle",
+            "desk_racer_pause_toggle",
+            "desk_racer_retention_heartbeat",
+            "desk_racer_session_end"
+          ]
+        },
+        "page": { "type": "string", "maxLength": 500 },
+        "gameId": { "type": "string", "maxLength": 64 },
         "timestamp": { "type": "string", "format": "date-time" },
         "metadata": { "type": "object" }
       },
@@ -66,6 +85,14 @@
       "properties": {
         "clicks": { "type": "integer" },
         "opens": { "type": "integer" },
+        "racesStarted": { "type": "integer" },
+        "lapsCompleted": { "type": "integer" },
+        "racesCompleted": { "type": "integer" },
+        "totalPlaytimeSeconds": { "type": "integer" },
+        "totalDwellSeconds": { "type": "integer" },
+        "replaysCount": { "type": "integer" },
+        "retentionD1": { "type": "integer" },
+        "retentionD7": { "type": "integer" },
         "lastUpdated": { "type": "string", "format": "date-time" }
       }
     },
@@ -75,20 +102,21 @@
       "type": "object",
       "properties": {
         "id": { "type": "string" },
-        "title": { "type": "string" },
-        "description": { "type": "string" },
-        "stats": { "type": "string" },
-        "category": { "type": "string" },
-        "image": { "type": "string" },
-        "icon": { "type": "string" },
+        "title": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "stats": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 60 },
+        "image": { "type": "string", "maxLength": 950000 },
+        "icon": { "type": "string", "maxLength": 950000 },
         "isFeatured": { "type": "boolean" },
-        "playStoreUrl": { "type": "string" },
-        "appStoreUrl": { "type": "string" },
-        "iframeUrl": { "type": "string" },
-        "version": { "type": "string" },
+        "active": { "type": "boolean" },
+        "playStoreUrl": { "type": "string", "maxLength": 500 },
+        "appStoreUrl": { "type": "string", "maxLength": 500 },
+        "iframeUrl": { "type": "string", "maxLength": 1000 },
+        "version": { "type": "string", "maxLength": 40 },
         "order": { "type": "integer" },
         "isUnderMaintenance": { "type": "boolean" },
-        "maintenanceMessage": { "type": "string" },
+        "maintenanceMessage": { "type": "string", "maxLength": 500 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -100,16 +128,16 @@
       "type": "object",
       "properties": {
         "id": { "type": "string" },
-        "badge": { "type": "string" },
-        "badgeColor": { "type": "string" },
+        "badge": { "type": "string", "maxLength": 60 },
+        "badgeColor": { "type": "string", "maxLength": 100 },
         "badgeIcon": { "type": "string", "enum": ["sparkles", "flame", "grid"] },
-        "title": { "type": "string" },
-        "highlight": { "type": "string" },
-        "description": { "type": "string" },
-        "imageUrl": { "type": "string" },
-        "targetId": { "type": "string" },
-        "ctaText": { "type": "string" },
-        "category": { "type": "string" },
+        "title": { "type": "string", "maxLength": 200 },
+        "highlight": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "imageUrl": { "type": "string", "maxLength": 950000 },
+        "targetId": { "type": "string", "maxLength": 100 },
+        "ctaText": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 80 },
         "active": { "type": "boolean" },
         "order": { "type": "integer" }
       },
@@ -121,7 +149,7 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
-        "secret": { "type": "string" },
+        "secret": { "type": "string", "maxLength": 128 },
         "backupCodes": { "type": "array" },
         "usedBackupCodes": { "type": "array" },
         "updatedAt": { "type": "string", "format": "date-time" },
@@ -141,6 +169,34 @@
         "verified": { "type": "boolean" }
       },
       "required": ["role"]
+    },
+    "SystemLog": {
+      "title": "SystemLog",
+      "description": "Sanitized audit and error telemetry log entry.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["auth", "navigation", "database", "performance", "general"] },
+        "level": { "type": "string", "enum": ["info", "warn", "error", "critical"] },
+        "message": { "type": "string", "maxLength": 1000 },
+        "details": { "type": "object" },
+        "userEmail": { "type": "string", "maxLength": 120 },
+        "userAgent": { "type": "string", "maxLength": 300 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "level", "message"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Public contact inquiry submitted via the homepage footer form.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["new", "read", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "message", "createdAt"]
     }
   },
   "firestore": {
@@ -175,6 +231,14 @@
     "/banners/{bannerId}": {
       "schema": "Banner",
       "description": "Promotional banners."
+    },
+    "/system_logs/{logId}": {
+      "schema": "SystemLog",
+      "description": "Administrative and diagnostic audit logs."
+    },
+    "/contact_messages/{messageId}": {
+      "schema": "ContactMessage",
+      "description": "Messages sent from the public contact form."
     },
     "/authorized_admins/{email}": {
       "schema": "AuthorizedAdmin",

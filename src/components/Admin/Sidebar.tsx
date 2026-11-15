@@ -10,7 +10,9 @@ import {
   ShieldCheck, 
   LogOut,
   ChevronRight,
-  X
+  X,
+  UserCog,
+  FileText
 } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -35,6 +37,8 @@ const menuItems = [
   { id: 'realtime', label: 'Acessos em Tempo Real', icon: Activity },
   { id: 'visitors', label: 'Visitantes', icon: Users },
   { id: 'activity', label: 'Eventos e Atividades', icon: History },
+  { id: 'admin_logs', label: 'Logs Administrativos', icon: FileText },
+  { id: 'users_permissions', label: 'Usuários & Permissões', icon: UserCog },
   { id: 'system_test', label: 'Auditoria & Testes', icon: ShieldCheck },
   { id: 'security', label: 'Segurança & 2FA', icon: ShieldCheck },
   { id: 'settings', label: 'Configurações', icon: Settings },

@@ -3,9 +3,6 @@ import { ChevronLeft, ChevronRight, Sparkles, Flame, LayoutGrid, ArrowRight, Pla
 
 import { 
   collection, 
-  query, 
-  where, 
-  orderBy, 
   onSnapshot 
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
@@ -100,20 +97,21 @@ export const BannerCarousel: React.FC<BannerCarouselProps> = ({ onNavigateToCate
 
   useEffect(() => {
     try {
-      const q = query(
-        collection(db, 'banners'),
-        where('active', '==', true),
-        orderBy('order', 'asc')
-      );
-
-      const unsubscribe = onSnapshot(q, (snapshot) => {
-        if (!snapshot.empty) {
-          const bannerData = snapshot.docs.map(doc => ({
+      const unsubscribe = onSnapshot(collection(db, 'banners'), (snapshot) => {
+        const bannerData = snapshot.docs
+          .map(doc => ({
             id: doc.id,
             ...doc.data()
-          })) as BannerItem[];
-          setBanners(bannerData);
-        }
+          }) as BannerItem)
+          .filter(b => b.active !== false)
+          .sort((a, b) => {
+            const orderA = typeof a.order === 'number' ? a.order : 999;
+            const orderB = typeof b.order === 'number' ? b.order : 999;
+            if (orderA !== orderB) return orderA - orderB;
+            return String(a.title || '').localeCompare(String(b.title || ''));
+          });
+
+        setBanners(bannerData);
         setLoading(false);
       }, (error) => {
         console.warn("Using default banners (Firestore query info):", error);
@@ -264,11 +262,13 @@ export const BannerCarousel: React.FC<BannerCarouselProps> = ({ onNavigateToCate
       return;
     }
 
-    if (banner.targetId === 'categorias' && onNavigateToCategory) {
-      onNavigateToCategory('Todos');
+    if (onNavigateToCategory && (banner.targetId === 'categorias' || (banner.category && banner.category !== 'Todos'))) {
+      onNavigateToCategory(banner.targetId === 'categorias' ? 'Todos' : banner.category);
     }
 
-    const targetElement = document.getElementById(banner.targetId);
+    const targetElement =
+      document.getElementById(banner.targetId) ||
+      (banner.targetId === 'categorias' ? document.getElementById('jogos') : null);
     if (targetElement) {
       targetElement.scrollIntoView({ behavior: 'smooth' });
     }

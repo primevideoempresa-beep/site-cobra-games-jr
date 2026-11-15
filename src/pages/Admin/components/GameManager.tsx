@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Plus, 
   Search, 
@@ -24,11 +24,14 @@ import {
   updateDoc, 
   deleteDoc, 
   doc, 
-  query, 
-  orderBy,
   serverTimestamp 
 } from 'firebase/firestore';
 import { db, auth } from '../../../lib/firebase';
+import {
+  OperationType,
+  buildFirestoreErrorInfo,
+  getFriendlyFirestoreErrorMessage,
+} from '../../../lib/firestoreError';
 import {
   buildPublisherApiUrl,
   isSameOriginStaticFallbackLikely,
@@ -36,6 +39,10 @@ import {
 } from '../../../lib/publisherApi';
 import { LoggerService } from '../../../services/logger';
 import { uploadImageFile } from '../../../lib/imageUpload';
+import {
+  inspectGameZipInBrowser,
+  uploadGameZipToStorage,
+} from '../../../lib/storageService';
 import { toast } from 'sonner';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -45,16 +52,47 @@ function cn(...inputs: ClassValue[]) {
 }
 
 const MAX_ZIP_BYTES = 100 * 1024 * 1024;
-const MAX_INLINE_IMAGE_BYTES = 700 * 1024; // ~700 KB raw (~935 KB base64) to stay safely under Firestore's 1 MB doc limit
 
-function validateInlineImageFile(file: File): string | null {
-  if (!file.type.startsWith('image/')) {
-    return 'Selecione um arquivo de imagem válido (PNG, JPG, WebP, SVG).';
-  }
-  if (file.size > MAX_INLINE_IMAGE_BYTES) {
-    return 'A imagem excede o limite de 700 KB para salvamento direto. Reduza o tamanho ou informe uma URL externa.';
-  }
+function extractHostedGameSlug(iframeUrl?: string): string | null {
+  if (!iframeUrl) return null;
+  const localMatch = iframeUrl.match(/^\/games\/([a-zA-Z0-9_-]+)(?:\/|$)/);
+  if (localMatch?.[1]) return localMatch[1];
+  const decoded = decodeURIComponent(iframeUrl);
+  const storageMatch = decoded.match(/\/games\/([a-zA-Z0-9_-]+)\.zip(?:\?|$)/);
+  if (storageMatch?.[1]) return storageMatch[1];
   return null;
+}
+
+function collectRelatedStatIds(game: { id: string; title: string; iframeUrl?: string }): string[] {
+  const candidates = new Set<string>();
+  const addVariants = (raw?: string | null) => {
+    if (!raw) return;
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    candidates.add(trimmed);
+    candidates.add(`${trimmed}_playstore`);
+    candidates.add(`${trimmed}_appstore`);
+    const safe = trimmed.replace(/[^a-zA-Z0-9._-]/g, '_');
+    if (safe) {
+      candidates.add(safe);
+      candidates.add(`${safe}_playstore`);
+      candidates.add(`${safe}_appstore`);
+    }
+  };
+
+  addVariants(game.id);
+  const titleSlug = (game.title || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  addVariants(titleSlug);
+  const legacyTitleKey = (game.title || '').toLowerCase().replace(/[^a-z0-9_:-]/g, '_');
+  addVariants(legacyTitleKey);
+  addVariants(extractHostedGameSlug(game.iframeUrl));
+
+  return Array.from(candidates);
 }
 
 class PublishClientError extends Error {
@@ -265,22 +303,31 @@ export const GameManager = () => {
   });
 
   useEffect(() => {
-    const q = query(collection(db, 'games'), orderBy('order', 'asc'), orderBy('title', 'asc'));
-    const unsub = onSnapshot(q, (snap) => {
-      setGames(snap.docs.map(doc => ({ id: doc.id, ...doc.data() } as Game)));
-      setLoading(false);
-    });
+    const unsub = onSnapshot(
+      collection(db, 'games'),
+      (snap) => {
+        const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as Game));
+        list.sort((a, b) => {
+          const orderDiff = (typeof a.order === 'number' ? a.order : 999) - (typeof b.order === 'number' ? b.order : 999);
+          if (orderDiff !== 0) return orderDiff;
+          return (a.title || '').localeCompare(b.title || '');
+        });
+        setGames(list);
+        setLoading(false);
+      },
+      (err) => {
+        const info = buildFirestoreErrorInfo(err, OperationType.LIST, 'games');
+        console.error('Error listening games collection:', info);
+        toast.error(getFriendlyFirestoreErrorMessage(err, 'Erro ao carregar catálogo de jogos'));
+        setLoading(false);
+      }
+    );
     return unsub;
   }, []);
 
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const deleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
-    };
-  }, []);
+  const [gameToDelete, setGameToDelete] = useState<Game | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [isVerifying, setIsVerifying] = useState(false);
   const [verificationResult, setVerificationResult] = useState<VerificationResult | null>(null);
@@ -343,6 +390,30 @@ export const GameManager = () => {
     setVerificationResult(null);
     setZipValidation(null);
 
+    // If running in static/Vercel environment without publisher server, validate directly in browser
+    if (isSameOriginStaticFallbackLikely()) {
+      try {
+        const clientResult = await inspectGameZipInBrowser(file);
+        setVerificationResult(clientResult);
+        if (clientResult.isApto) {
+          setZipFile(file);
+          setZipValidation({ valid: true });
+          toast.success('Jogo HTML5 validado com sucesso no navegador!');
+        } else {
+          const errorMsg = clientResult.errorMessage || 'O pacote ZIP não atende aos requisitos de publicação.';
+          setZipValidation({ valid: false, error: errorMsg });
+          toast.error(errorMsg);
+        }
+      } catch (clientErr: any) {
+        const msg = clientErr?.message || 'Falha ao analisar o arquivo ZIP.';
+        setZipValidation({ valid: false, error: msg });
+        toast.error(msg);
+      } finally {
+        setIsVerifying(false);
+      }
+      return;
+    }
+
     try {
       const uploadForm = new FormData();
       uploadForm.append('zip', file);
@@ -370,6 +441,19 @@ export const GameManager = () => {
         toast.error(errorMsg);
       }
     } catch (err: any) {
+      // If server publisher is unreachable, fallback to browser validation
+      try {
+        const fallbackResult = await inspectGameZipInBrowser(file);
+        if (fallbackResult.isApto) {
+          setVerificationResult(fallbackResult);
+          setZipFile(file);
+          setZipValidation({ valid: true });
+          toast.info('Validado via inspetor embutido no navegador (servidor publisher offline).');
+          return;
+        }
+      } catch {
+        // Ignore fallback failure and report original error
+      }
       const msg = err?.message || 'Erro ao verificar o arquivo ZIP.';
       const details =
         err instanceof PublishClientError || err instanceof PublisherConfigError
@@ -401,52 +485,63 @@ export const GameManager = () => {
     try {
       let finalIframeUrl = formData.iframeUrl;
 
-      // If a new ZIP is provided, verify/compile (if React/Vite) and publish it
+      // If a new ZIP is provided, verify/compile and publish it
       if (zipFile) {
-        const uploadData = new FormData();
-        uploadData.append('zip', zipFile);
-        uploadData.append('title', formData.title);
+        if (isSameOriginStaticFallbackLikely()) {
+          // On Vercel: upload ZIP directly to Firebase Storage (zero disk persistence on Vercel)
+          const storageZipResult = await uploadGameZipToStorage(zipFile, formData.title);
+          if (storageZipResult.downloadUrl) {
+            finalIframeUrl = storageZipResult.downloadUrl;
+          }
+          toast.success('Pacote ZIP do jogo enviado com sucesso para o Firebase Storage!');
+        } else {
+          const uploadData = new FormData();
+          uploadData.append('zip', zipFile);
+          uploadData.append('title', formData.title);
 
-        const idToken = await auth.currentUser?.getIdToken();
-        if (!idToken) {
-          throw new PublishClientError('Sessão administrativa expirada. Faça login novamente.');
-        }
+          const idToken = await auth.currentUser?.getIdToken();
+          if (!idToken) {
+            throw new PublishClientError('Sessão administrativa expirada. Faça login novamente.');
+          }
 
-        const uploadResult = await postToPublisherApi<{
-          success: boolean;
-          publishId?: string;
-          slug: string;
-          iframeUrl: string;
-          compiled?: boolean;
-          projectTypeLabel?: string;
-          storageSynced?: boolean;
-          storageWarning?: string;
-          error?: string;
-        }>('/api/games/upload', uploadData, idToken, 'publicar o jogo');
+          const uploadResult = await postToPublisherApi<{
+            success: boolean;
+            publishId?: string;
+            slug: string;
+            iframeUrl: string;
+            compiled?: boolean;
+            projectTypeLabel?: string;
+            storageSynced?: boolean;
+            storageWarning?: string;
+            error?: string;
+          }>('/api/games/upload', uploadData, idToken, 'publicar o jogo');
 
-        if (!uploadResult.success || !uploadResult.iframeUrl) {
-          throw new PublishClientError(
-            uploadResult.error || 'O servidor não confirmou a publicação do jogo no Firebase Storage.',
-            undefined,
-            'PUBLISH_UNCONFIRMED'
-          );
-        }
+          if (!uploadResult.success || !uploadResult.iframeUrl) {
+            throw new PublishClientError(
+              uploadResult.error || 'O servidor não confirmou a publicação do jogo no Firebase Storage.',
+              undefined,
+              'PUBLISH_UNCONFIRMED'
+            );
+          }
 
-        if (uploadResult.publishId) {
-          pendingPublish = { publishId: uploadResult.publishId, idToken };
-        }
+          if (uploadResult.publishId) {
+            pendingPublish = { publishId: uploadResult.publishId, idToken };
+          }
 
-        finalIframeUrl = uploadResult.iframeUrl;
+          finalIframeUrl = uploadResult.iframeUrl;
 
-        if (uploadResult.storageWarning) {
-          toast.warning(uploadResult.storageWarning);
+          if (uploadResult.storageWarning) {
+            toast.warning(uploadResult.storageWarning);
+          }
         }
       }
 
       const { id: _ignoredId, ...formFields } = formData;
+      const numericOrder = Number.isFinite(Number(formFields.order)) ? Math.max(0, Math.trunc(Number(formFields.order))) : 0;
       const cleanPayload = Object.fromEntries(
         Object.entries({
           ...formFields,
+          order: numericOrder,
           iframeUrl: finalIframeUrl || '',
         }).filter(([, value]) => value !== undefined)
       );
@@ -459,6 +554,13 @@ export const GameManager = () => {
         });
         savedDocId = editingGame.id;
         firestoreCommitted = true;
+        await LoggerService.log({
+          category: 'database',
+          level: 'info',
+          message: `Jogo atualizado: "${formData.title}"`,
+          details: { gameId: editingGame.id, category: formData.category },
+          userEmail: auth.currentUser?.email,
+        });
       } else {
         const createdRef = await addDoc(collection(db, 'games'), {
           ...cleanPayload,
@@ -467,6 +569,13 @@ export const GameManager = () => {
         });
         savedDocId = createdRef.id;
         firestoreCommitted = true;
+        await LoggerService.log({
+          category: 'database',
+          level: 'info',
+          message: `Novo jogo criado: "${formData.title}"`,
+          details: { gameId: createdRef.id, category: formData.category },
+          userEmail: auth.currentUser?.email,
+        });
       }
 
       if (pendingPublish) {
@@ -552,25 +661,94 @@ export const GameManager = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleOpenDeleteModal = (game: Game) => {
+    setDeleteError(null);
+    setGameToDelete(game);
+  };
+
+  const confirmDeleteGame = async () => {
+    if (!gameToDelete || isDeleting) return;
+    if (!auth.currentUser) {
+      const msg = 'Sessão administrativa expirada. Faça login novamente.';
+      setDeleteError(msg);
+      toast.error(msg);
+      return;
+    }
+
+    setIsDeleting(true);
+    setDeleteError(null);
+    const target = gameToDelete;
+
     try {
-      await deleteDoc(doc(db, 'games', id));
-      toast.success('Jogo excluído com sucesso');
-      setDeletingId(null);
+      // 1. Remove game document from Firestore catalog
+      await deleteDoc(doc(db, 'games', target.id));
+
+      // 2. Clean up related statistics documents (non-blocking if absent)
+      const relatedStatIds = collectRelatedStatIds(target);
+      await Promise.allSettled(
+        relatedStatIds.map((statId) => deleteDoc(doc(db, 'game_stats', statId)))
+      );
+
+      // 3. Clean up hosted game files & backups if the game points to /games/<slug>/
+      const hostedSlug = extractHostedGameSlug(target.iframeUrl);
+      let serverCleanupNote: string | null = null;
+      if (hostedSlug && !isSameOriginStaticFallbackLikely()) {
+        try {
+          const idToken = await auth.currentUser.getIdToken();
+          const deleteUrl = buildPublisherApiUrl(`/api/games/${encodeURIComponent(hostedSlug)}`);
+          const resp = await fetch(deleteUrl, {
+            method: 'DELETE',
+            headers: {
+              Authorization: `Bearer ${idToken}`,
+            },
+          });
+          if (!resp.ok && resp.status !== 404) {
+            serverCleanupNote = `Registro removido do catálogo, mas a limpeza de arquivos hospedados retornou HTTP ${resp.status}.`;
+          }
+        } catch (backendErr: any) {
+          serverCleanupNote = `Registro removido do catálogo, mas não foi possível contatar o servidor para remover arquivos de "${hostedSlug}".`;
+          console.warn('[GameManager] Server file cleanup warning:', backendErr);
+        }
+      }
+
+      await LoggerService.log({
+        category: 'database',
+        level: 'warn',
+        message: `Jogo excluído permanentemente: "${target.title}"`,
+        details: { gameId: target.id, hostedSlug: hostedSlug || null },
+        userEmail: auth.currentUser.email,
+      });
+
+      setGameToDelete(null);
+      toast.success(`Jogo "${target.title}" excluído com sucesso!`);
+      if (serverCleanupNote) {
+        toast.warning(serverCleanupNote);
+      }
     } catch (err: any) {
-      console.error('Error deleting game:', err);
-      toast.error('Erro ao excluir jogo.');
+      const info = buildFirestoreErrorInfo(err, OperationType.DELETE, `games/${target.id}`);
+      console.error('Error deleting game:', info);
+      const friendly = getFriendlyFirestoreErrorMessage(err, 'Erro ao excluir jogo do banco de dados.');
+      setDeleteError(friendly);
+      await LoggerService.logError(
+        `Falha ao excluir jogo "${target.title}": ${friendly}`,
+        { gameId: target.id },
+        'database'
+      );
+      toast.error(friendly);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
   const toggleFeatured = async (game: Game) => {
     try {
       await updateDoc(doc(db, 'games', game.id), {
-        isFeatured: !game.isFeatured
+        isFeatured: !game.isFeatured,
+        updatedAt: serverTimestamp()
       });
       toast.success(`Jogo ${!game.isFeatured ? 'destacado' : 'removido dos destaques'}`);
-    } catch (err) {
-      toast.error('Erro ao atualizar destaque');
+    } catch (err: any) {
+      toast.error(getFriendlyFirestoreErrorMessage(err, 'Erro ao atualizar destaque'));
     }
   };
 
@@ -587,7 +765,7 @@ export const GameManager = () => {
         toast.success(`Jogo "${game.title}" reativado!`);
       }
     } catch (err: any) {
-      toast.error('Erro ao alterar status de manutenção');
+      toast.error(getFriendlyFirestoreErrorMessage(err, 'Erro ao alterar status de manutenção'));
     }
   };
 
@@ -706,26 +884,13 @@ export const GameManager = () => {
                       </button>
                       <button 
                         type="button"
-                        onClick={() => {
-                          if (deletingId === game.id) {
-                            if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
-                            handleDelete(game.id);
-                          } else {
-                            setDeletingId(game.id);
-                            if (deleteTimerRef.current) clearTimeout(deleteTimerRef.current);
-                            deleteTimerRef.current = setTimeout(() => setDeletingId(null), 3000);
-                          }
-                        }}
-                        className={cn(
-                          "p-2 rounded-lg transition-all flex items-center gap-1",
-                          deletingId === game.id ? "bg-red-600 text-white px-3" : "text-zinc-400 hover:text-red-500 hover:bg-red-500/10"
-                        )}
-                        aria-label={deletingId === game.id ? `Confirmar exclusão de ${game.title}` : `Excluir ${game.title}`}
+                        onClick={() => handleOpenDeleteModal(game)}
+                        className="p-2 rounded-lg transition-all flex items-center gap-1 text-zinc-400 hover:text-red-500 hover:bg-red-500/10"
+                        aria-label={`Excluir ${game.title}`}
+                        title={`Excluir ${game.title}`}
                       >
                         <Trash2 className="w-4 h-4 shrink-0" />
-                        <span className={deletingId === game.id ? "text-[10px] font-black uppercase" : "sr-only"}>
-                          {deletingId === game.id ? 'Confirmar?' : 'Excluir'}
-                        </span>
+                        <span className="sr-only">Excluir</span>
                       </button>
                     </div>
                   </td>
@@ -764,10 +929,10 @@ export const GameManager = () => {
                 <div className="md:col-span-2 space-y-2">
                   <label className="text-[10px] uppercase font-black text-zinc-500 tracking-widest px-1">Upload do Motor de Jogo (Pacote .ZIP)</label>
                   {isSameOriginStaticFallbackLikely() && (
-                    <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-2.5 text-amber-200">
-                      <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <div className="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-start gap-2.5 text-blue-200">
+                      <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
                       <p className="text-xs leading-relaxed">
-                        A publicação de novos pacotes <span className="font-mono font-bold">.ZIP</span> aguarda a configuração da variável <span className="font-mono font-bold">VITE_PUBLISHER_API_URL</span>. Você pode cadastrar e editar normalmente título, categoria, capa, link existente e modo manutenção no catálogo.
+                        Ambiente Vercel: Capas, banners e pacotes <span className="font-mono font-bold">.ZIP</span> são validados diretamente no navegador e armazenados com segurança na nuvem via <span className="font-bold">Firebase Storage</span>.
                       </p>
                     </div>
                   )}
@@ -951,6 +1116,87 @@ export const GameManager = () => {
                   <input value={formData.iframeUrl} onChange={(e) => setFormData({ ...formData, iframeUrl: e.target.value })} className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-4 py-3 text-white font-mono text-xs" placeholder="/games/meu-jogo/index.html" />
                 </div>
 
+                <div className="space-y-2 md:col-span-2">
+                  <label className="text-[10px] uppercase font-black text-zinc-500 tracking-widest px-1">Descrição</label>
+                  <textarea
+                    rows={2}
+                    value={formData.description || ''}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    placeholder="Breve descrição exibida no catálogo público..."
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-4 py-3 text-white text-xs focus:outline-none focus:border-orange-500/50 resize-none"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[10px] uppercase font-black text-zinc-500 tracking-widest px-1">Texto de Estatística / Badge (Ex: +10M)</label>
+                  <input
+                    value={formData.stats || ''}
+                    onChange={(e) => setFormData({ ...formData, stats: e.target.value })}
+                    placeholder="Opcional"
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-4 py-3 text-white text-xs focus:outline-none focus:border-orange-500/50"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <label className="text-[10px] uppercase font-black text-zinc-500 tracking-widest px-1">Versão</label>
+                    <input
+                      value={formData.version || '1.0.0'}
+                      onChange={(e) => setFormData({ ...formData, version: e.target.value })}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-4 py-3 text-white text-xs focus:outline-none focus:border-orange-500/50"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-[10px] uppercase font-black text-zinc-500 tracking-widest px-1">Ordem</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={formData.order ?? 0}
+                      onChange={(e) => setFormData({ ...formData, order: Number.isFinite(Number(e.target.value)) ? Number(e.target.value) : 0 })}
+                      className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-4 py-3 text-white text-xs focus:outline-none focus:border-orange-500/50"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[10px] uppercase font-black text-zinc-500 tracking-widest px-1">URL Google Play (Opcional)</label>
+                  <input
+                    value={formData.playStoreUrl || ''}
+                    onChange={(e) => setFormData({ ...formData, playStoreUrl: e.target.value })}
+                    placeholder="https://play.google.com/..."
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-4 py-3 text-white font-mono text-xs focus:outline-none focus:border-orange-500/50"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="text-[10px] uppercase font-black text-zinc-500 tracking-widest px-1">URL App Store (Opcional)</label>
+                  <input
+                    value={formData.appStoreUrl || ''}
+                    onChange={(e) => setFormData({ ...formData, appStoreUrl: e.target.value })}
+                    placeholder="https://apps.apple.com/..."
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-4 py-3 text-white font-mono text-xs focus:outline-none focus:border-orange-500/50"
+                  />
+                </div>
+
+                <div className="md:col-span-2 flex items-center justify-between p-4 rounded-2xl bg-zinc-950/40 border border-zinc-800">
+                  <div className="flex items-center gap-3">
+                    <div className={cn("p-2 rounded-xl", formData.isFeatured ? "bg-orange-500/20 text-orange-400" : "bg-zinc-800 text-zinc-500")}>
+                      <Star className={cn("w-5 h-5", formData.isFeatured ? "fill-current" : "")} />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-white">Jogo em Destaque</div>
+                      <p className="text-[10px] text-zinc-500">Realça o jogo no catálogo administrativo</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, isFeatured: !formData.isFeatured })}
+                    className={cn("px-4 py-2 rounded-xl font-bold text-xs transition-all", formData.isFeatured ? "bg-orange-500 text-white" : "bg-zinc-800 text-zinc-400")}
+                  >
+                    <span>{formData.isFeatured ? 'Destacado' : 'Padrão'}</span>
+                  </button>
+                </div>
+
                 <div className="md:col-span-2 p-5 rounded-2xl bg-zinc-950/60 border border-zinc-800 space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
@@ -988,6 +1234,92 @@ export const GameManager = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Explicit Confirmation Modal for Game Deletion */}
+      {gameToDelete && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="delete-game-title">
+          <div
+            className="absolute inset-0 bg-black/85 backdrop-blur-md"
+            onClick={() => { if (!isDeleting) setGameToDelete(null); }}
+          />
+          <div className="relative w-full max-w-md bg-zinc-900 border border-red-500/30 rounded-[2rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="p-6 border-b border-zinc-800 bg-red-500/10 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-red-500/20 text-red-400 rounded-xl border border-red-500/30">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 id="delete-game-title" className="text-lg font-black text-white">Confirmar Exclusão</h3>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-red-400">Ação Irreversível</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setGameToDelete(null)}
+                className="p-2 text-zinc-500 hover:text-white disabled:opacity-40 transition-colors"
+                aria-label="Fechar modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-zinc-300 leading-relaxed">
+                Tem certeza que deseja excluir permanentemente o jogo{' '}
+                <span className="font-black text-white">"{gameToDelete.title}"</span>?
+              </p>
+
+              <div className="p-4 rounded-2xl bg-zinc-950/70 border border-zinc-800 space-y-1.5 text-xs text-zinc-400">
+                <div className="flex justify-between gap-2">
+                  <span className="text-zinc-500 font-bold uppercase text-[10px]">Categoria</span>
+                  <span className="text-zinc-200 font-bold">{gameToDelete.category}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-zinc-500 font-bold uppercase text-[10px]">ID no Banco</span>
+                  <span className="font-mono text-[11px] text-zinc-300">{gameToDelete.id}</span>
+                </div>
+                {gameToDelete.iframeUrl && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-zinc-500 font-bold uppercase text-[10px] shrink-0">Origem</span>
+                    <span className="font-mono text-[11px] text-zinc-300 truncate">{gameToDelete.iframeUrl}</span>
+                  </div>
+                )}
+              </div>
+
+              <p className="text-[11px] text-zinc-500 leading-relaxed">
+                O registro será removido do catálogo no Firestore junto com suas estatísticas vinculadas e arquivos hospedados em <span className="font-mono text-zinc-400">/games/</span>.
+              </p>
+
+              {deleteError && (
+                <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-300 font-medium">
+                  {deleteError}
+                </div>
+              )}
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setGameToDelete(null)}
+                  className="flex-1 px-4 py-3 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 rounded-xl font-bold text-xs transition-all"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={confirmDeleteGame}
+                  className="flex-1 px-4 py-3 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white rounded-xl font-black text-xs transition-all flex items-center justify-center gap-2 shadow-lg shadow-red-600/20"
+                >
+                  {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                  <span>{isDeleting ? 'Excluindo...' : 'Excluir Jogo'}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

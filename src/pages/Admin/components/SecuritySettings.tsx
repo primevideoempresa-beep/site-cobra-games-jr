@@ -119,21 +119,29 @@ export const SecuritySettings: React.FC = () => {
     }
   };
 
-  const handleCopyKey = () => {
+  const handleCopyKey = async () => {
     if (!setupData) return;
-    navigator.clipboard.writeText(setupData.secret);
-    setCopiedKey(true);
-    toast.success('Chave secreta copiada para a área de transferência!');
-    if (copyKeyTimerRef.current) clearTimeout(copyKeyTimerRef.current);
-    copyKeyTimerRef.current = setTimeout(() => setCopiedKey(false), 2500);
+    try {
+      await navigator.clipboard.writeText(setupData.secret);
+      setCopiedKey(true);
+      toast.success('Chave secreta copiada para a área de transferência!');
+      if (copyKeyTimerRef.current) clearTimeout(copyKeyTimerRef.current);
+      copyKeyTimerRef.current = setTimeout(() => setCopiedKey(false), 2500);
+    } catch {
+      toast.error('Não foi possível copiar automaticamente. Copie a chave manualmente.');
+    }
   };
 
-  const handleCopyBackupCodes = (codes: string[]) => {
-    navigator.clipboard.writeText(codes.join('\n'));
-    setCopiedCodes(true);
-    toast.success('Códigos de recuperação copiados!');
-    if (copyCodesTimerRef.current) clearTimeout(copyCodesTimerRef.current);
-    copyCodesTimerRef.current = setTimeout(() => setCopiedCodes(false), 2500);
+  const handleCopyBackupCodes = async (codes: string[]) => {
+    try {
+      await navigator.clipboard.writeText(codes.join('\n'));
+      setCopiedCodes(true);
+      toast.success('Códigos de recuperação copiados!');
+      if (copyCodesTimerRef.current) clearTimeout(copyCodesTimerRef.current);
+      copyCodesTimerRef.current = setTimeout(() => setCopiedCodes(false), 2500);
+    } catch {
+      toast.error('Não foi possível copiar automaticamente. Use o botão Baixar.');
+    }
   };
 
   const handleDownloadBackupCodes = (codes: string[]) => {

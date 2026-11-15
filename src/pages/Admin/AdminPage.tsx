@@ -5,15 +5,16 @@ import { Sidebar } from '../../components/Admin/Sidebar';
 import { 
   Users, 
   Eye, 
+  EyeOff,
   Gamepad2, 
   TrendingUp, 
-  Clock, 
-  ArrowUpRight,
-  ArrowDownRight,
   Menu,
-  X,
   Wrench,
-  AlertTriangle
+  FileText,
+  UserCog,
+  ShieldCheck,
+  CheckCircle2,
+  Mail
 } from 'lucide-react';
 import { 
   collection, 
@@ -37,12 +38,38 @@ import { BannerManager } from './components/BannerManager';
 import { SeedUtility } from './components/SeedUtility';
 import { SystemTest } from './components/SystemTest';
 import { SecuritySettings } from './components/SecuritySettings';
-import { SecuritySessionManager } from '../../lib/security';
+import { SecuritySessionManager, maskEmail } from '../../lib/security';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
 
+function formatFirestoreDate(ts: any, pattern = 'HH:mm (dd/MM)'): string {
+  if (!ts) return 'Agora';
+  try {
+    const date =
+      typeof ts.toDate === 'function'
+        ? ts.toDate()
+        : typeof ts.seconds === 'number'
+        ? new Date(ts.seconds * 1000)
+        : ts instanceof Date
+        ? ts
+        : null;
+    if (!date || Number.isNaN(date.getTime())) return 'N/A';
+    return format(date, pattern, { locale: ptBR });
+  } catch {
+    return 'N/A';
+  }
+}
+
+function escapeCsvCell(raw: unknown): string {
+  const str = String(raw ?? '');
+  const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 // Lazy load heavy chart components
 const DashboardCharts = lazy(() => import('./components/DashboardCharts'));
+
+import { ArrowUpRight, ArrowDownRight } from 'lucide-react';
 
 const StatCard = React.memo(({ title, value, icon: Icon, trend, trendValue }: any) => (
   <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-3xl">
@@ -93,7 +120,7 @@ const VisitorsTable = React.memo(({ visitorsList, onExport }: any) => (
               <td className="px-8 py-4 text-sm text-zinc-400">{v.browser || 'N/A'}</td>
               <td className="px-8 py-4 text-sm text-zinc-400">{v.device || 'N/A'}</td>
               <td className="px-8 py-4 text-sm text-zinc-400">
-                {v.lastVisit ? format(v.lastVisit.toDate(), 'HH:mm (dd/MM)', { locale: ptBR }) : 'N/A'}
+                {v.lastVisit ? formatFirestoreDate(v.lastVisit, 'HH:mm (dd/MM)') : 'N/A'}
               </td>
               <td className="px-8 py-4">
                 <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-500 text-[10px] font-bold uppercase">
@@ -123,6 +150,7 @@ export const AdminPage = () => {
     activeNow: 0,
     totalViews: 0,
     totalGames: 0,
+    last24h: 0,
     last7Days: 0,
     last30Days: 0,
   });
@@ -131,6 +159,11 @@ export const AdminPage = () => {
   const [realtimeData, setRealtimeData] = useState<any[]>([]);
   const [recentEvents, setRecentEvents] = useState<any[]>([]);
   const [gamesCatalog, setGamesCatalog] = useState<any[]>([]);
+  const [systemLogs, setSystemLogs] = useState<any[]>([]);
+  const [logLevelFilter, setLogLevelFilter] = useState<'all' | 'info' | 'warn' | 'error' | 'critical'>('all');
+  const [adminRecords, setAdminRecords] = useState<any[]>([]);
+  const [contactMessages, setContactMessages] = useState<any[]>([]);
+  const [revealAdminEmails, setRevealAdminEmails] = useState(false);
 
   useEffect(() => {
     if (!loading && !isAdmin) {
@@ -151,7 +184,7 @@ export const AdminPage = () => {
   // Bloqueio automático de sessão por inatividade (30 minutos) e expiração absoluta (8 horas)
   useEffect(() => {
     if (!isAdmin) return;
-    let timer: NodeJS.Timeout;
+    let timer: ReturnType<typeof setTimeout>;
     const INACTIVITY_LIMIT_MS = 30 * 60 * 1000;
 
     const resetTimer = () => {
@@ -190,45 +223,46 @@ export const AdminPage = () => {
       case 'cobra_pro_max_playstore': return 'Cobra Pro Max (GP)';
       case 'turbo_rush_3d': return 'Turbo Rush 3D';
       case 'desk_racer': return 'Desk Racer';
-      default: return id;
+      default: {
+        const cleanId = id.replace(/_(playstore|appstore)$/, '');
+        const match = gamesCatalog.find((g) => g.id === id || g.id === cleanId);
+        if (match?.title) {
+          if (id.endsWith('_playstore')) return `${match.title} (GP)`;
+          if (id.endsWith('_appstore')) return `${match.title} (App Store)`;
+          return match.title;
+        }
+        return id.replace(/_/g, ' ');
+      }
     }
-  }, []);
+  }, [gamesCatalog]);
 
   useEffect(() => {
     if (!isAdmin) return;
 
-    // Fetch stats
+    // Fetch historical aggregate event metrics
     const fetchStats = async () => {
       try {
-        const [visitorsSnap, eventsSnap, viewsSnap, gameStatsSnap, gamesSnap] = await Promise.all([
-          getDocs(collection(db, 'visitors')),
+        const [eventsSnap, viewsSnap] = await Promise.all([
           getDocs(collection(db, 'events')),
           getDocs(query(collection(db, 'events'), where('type', '==', 'page_view'))),
-          getDocs(collection(db, 'game_stats')),
-          getDocs(collection(db, 'games'))
         ]);
         
-        const last7Days = eventsSnap.docs.filter(doc => {
-          const ts = doc.data().timestamp as Timestamp;
-          return ts?.toDate() > subDays(new Date(), 7);
+        const last7Days = eventsSnap.docs.filter(d => {
+          const ts = d.data().timestamp as Timestamp;
+          return ts?.toDate && ts.toDate() > subDays(new Date(), 7);
         }).length;
 
-        const last30Days = eventsSnap.docs.filter(doc => {
-          const ts = doc.data().timestamp as Timestamp;
-          return ts?.toDate() > subDays(new Date(), 30);
+        const last30Days = eventsSnap.docs.filter(d => {
+          const ts = d.data().timestamp as Timestamp;
+          return ts?.toDate && ts.toDate() > subDays(new Date(), 30);
         }).length;
 
         setStats(prev => ({
           ...prev,
-          totalVisitors: visitorsSnap.size,
           totalViews: viewsSnap.size,
-          totalGames: gamesSnap.size,
           last7Days,
           last30Days
         }));
-
-        setVisitorsList(visitorsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-        setGameStats(gameStatsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
       } catch (err: any) {
         console.error('Error fetching dashboard stats:', err);
         await LoggerService.logError('Erro ao carregar estatísticas do painel', { 
@@ -239,6 +273,14 @@ export const AdminPage = () => {
     };
 
     fetchStats();
+
+    // Real-time visitors listener
+    const unsubVisitors = onSnapshot(collection(db, 'visitors'), (snap) => {
+      setVisitorsList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setStats(prev => ({ ...prev, totalVisitors: snap.size }));
+    }, (err) => {
+      console.error('[Admin] Erro ao monitorar visitantes:', err);
+    });
 
     // Real-time active users
     const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
@@ -256,7 +298,7 @@ export const AdminPage = () => {
 
     // Real-time game stats listener
     const unsubGameStats = onSnapshot(collection(db, 'game_stats'), (snap) => {
-      setGameStats(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      setGameStats(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => {
       console.error('[Admin] [ERROR] Erro ao monitorar estatísticas de jogos:', err);
       toast.error('Erro ao sincronizar dados de performance.');
@@ -269,13 +311,13 @@ export const AdminPage = () => {
       limit(50)
     );
     const unsubRecentEvents = onSnapshot(qRecentEvents, (snap) => {
-      setRecentEvents(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      setRecentEvents(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => {
       console.error('[Admin] [ERROR] Erro ao monitorar feed de eventos:', err);
       toast.error('Erro ao sincronizar feed de atividades.');
     });
 
-    // Real-time chart data
+    // Real-time chart data (last 24h)
     const twentyFourHoursAgo = subDays(new Date(), 1);
     const qEvents = query(
       collection(db, 'events'),
@@ -306,9 +348,9 @@ export const AdminPage = () => {
         });
       }
 
-      snap.docs.forEach(doc => {
-        const ts = doc.data().timestamp as Timestamp;
-        if (!ts) return;
+      snap.docs.forEach(d => {
+        const ts = d.data().timestamp as Timestamp;
+        if (!ts?.toDate) return;
         const hour = format(ts.toDate(), 'HH:00');
         if (hourCounts[hour] !== undefined) hourCounts[hour]++;
       });
@@ -318,23 +360,60 @@ export const AdminPage = () => {
         .sort((a, b) => a.time.localeCompare(b.time));
       
       setRealtimeData(data);
+      setStats(prev => ({ ...prev, last24h: snap.size }));
     }, (err) => {
       console.error('[Admin] [ERROR] Erro ao monitorar dados do gráfico:', err);
     });
 
-    // Real-time games catalog listener (for maintenance detection)
+    // Real-time games catalog listener (maintenance alert + live totalGames counter)
     const unsubGames = onSnapshot(collection(db, 'games'), (snap) => {
-      setGamesCatalog(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      setGamesCatalog(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setStats(prev => ({ ...prev, totalGames: snap.size }));
     }, (err) => {
       console.warn('[Admin] Erro ao monitorar catálogo de jogos:', err);
     });
 
+    // Real-time administrative audit logs
+    const qLogs = query(
+      collection(db, 'system_logs'),
+      orderBy('timestamp', 'desc'),
+      limit(100)
+    );
+    const unsubLogs = onSnapshot(qLogs, (snap) => {
+      setSystemLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => {
+      console.warn('[Admin] Erro ao monitorar logs administrativos:', err);
+    });
+
+    // Real-time authorized admins list
+    const unsubAdmins = onSnapshot(collection(db, 'authorized_admins'), (snap) => {
+      setAdminRecords(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => {
+      console.warn('[Admin] Erro ao monitorar administradores autorizados:', err);
+    });
+
+    // Real-time contact messages list
+    const qMessages = query(
+      collection(db, 'contact_messages'),
+      orderBy('createdAt', 'desc'),
+      limit(30)
+    );
+    const unsubMessages = onSnapshot(qMessages, (snap) => {
+      setContactMessages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => {
+      console.warn('[Admin] Erro ao monitorar mensagens de contato:', err);
+    });
+
     return () => {
+      unsubVisitors();
       unsubActive();
       unsubEvents();
       unsubGameStats();
       unsubRecentEvents();
       unsubGames();
+      unsubLogs();
+      unsubAdmins();
+      unsubMessages();
     };
   }, [isAdmin, getGameName]);
 
@@ -346,33 +425,36 @@ export const AdminPage = () => {
     return [...gameStats].sort((a, b) => (b.clicks || 0) - (a.clicks || 0));
   }, [gameStats]);
 
-  const deskRacerStats = useMemo(() => {
-    return gameStats.find(g => g.id === 'desk_racer') || null;
-  }, [gameStats]);
+  const filteredLogs = useMemo(() => {
+    if (logLevelFilter === 'all') return systemLogs;
+    return systemLogs.filter((l) => l.level === logLevelFilter);
+  }, [systemLogs, logLevelFilter]);
 
   const handleExportCSV = useCallback(() => {
     if (sortedVisitors.length === 0) return;
     
-    const headers = ["ID Visitante", "Navegador", "Dispositivo", "Último Acesso", "País"];
+    const headers = ['ID Visitante', 'Navegador', 'Dispositivo', 'Último Acesso', 'País'];
     const rows = sortedVisitors.map(v => [
       v.id,
       v.browser || 'Unknown',
       v.device || 'Unknown',
-      v.lastVisit ? format(v.lastVisit.toDate(), 'yyyy-MM-dd HH:mm') : 'N/A',
+      v.lastVisit ? formatFirestoreDate(v.lastVisit, 'yyyy-MM-dd HH:mm') : 'N/A',
       v.country || 'Unknown'
     ]);
 
-    const csvContent = "data:text/csv;charset=utf-8," 
-      + headers.join(",") + "\n" 
-      + rows.map(e => e.join(",")).join("\n");
-      
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `relatorio_visitantes_${format(new Date(), 'yyyy-MM-dd')}.csv`);
+    const csvLines = [
+      headers.map(escapeCsvCell).join(','),
+      ...rows.map(row => row.map(escapeCsvCell).join(','))
+    ];
+    const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `relatorio_visitantes_${format(new Date(), 'yyyy-MM-dd')}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }, [sortedVisitors]);
 
   if (loading) return (
@@ -445,6 +527,8 @@ export const AdminPage = () => {
                  activeTab === 'manage_banners' ? 'Gerenciar Banners do Carrossel' :
                  activeTab === 'game_stats' ? 'Estatísticas dos Jogos' :
                  activeTab === 'activity' ? 'Eventos & Telemetria' :
+                 activeTab === 'admin_logs' ? 'Logs Administrativos' :
+                 activeTab === 'users_permissions' ? 'Usuários & Permissões' :
                  activeTab === 'system_test' ? 'Auditoria Técnica & Diagnóstico' :
                  activeTab === 'security' ? 'Segurança & Autenticação 2FA' :
                  activeTab === 'settings' ? 'Configurações do Painel' : 'Painel Admin'}
@@ -498,7 +582,7 @@ export const AdminPage = () => {
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                 <div className="lg:col-span-2 bg-zinc-900 border border-zinc-800 rounded-3xl p-8 min-h-[500px]">
                   <Suspense fallback={<div className="h-full flex items-center justify-center text-zinc-600 animate-pulse font-bold uppercase tracking-widest">Carregando Gráficos...</div>}>
-                    <DashboardCharts data={realtimeData} gameStats={gameStats} />
+                    <DashboardCharts data={realtimeData} gameStats={gameStats} gamesCatalog={gamesCatalog} />
                   </Suspense>
                 </div>
 
@@ -620,48 +704,155 @@ export const AdminPage = () => {
           )}
 
           {activeTab === 'activity' && (
-            <div className="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden">
-              <div className="p-8 border-b border-zinc-800 flex justify-between items-center">
-                <div>
-                  <h3 className="text-xl font-bold text-white">Eventos & Telemetria em Tempo Real</h3>
-                  <p className="text-xs text-zinc-500 mt-1">Fluxo completo de eventos disparados na plataforma</p>
+            <div className="space-y-8">
+              <div className="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden">
+                <div className="p-8 border-b border-zinc-800 flex justify-between items-center">
+                  <div>
+                    <h3 className="text-xl font-bold text-white">Eventos & Telemetria em Tempo Real</h3>
+                    <p className="text-xs text-zinc-500 mt-1">Fluxo completo de eventos disparados na plataforma</p>
+                  </div>
+                  <span className="text-xs text-zinc-500 uppercase tracking-widest font-bold">Últimos 50 Eventos</span>
                 </div>
-                <span className="text-xs text-zinc-500 uppercase tracking-widest font-bold">Últimos 50 Eventos</span>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left">
+                    <thead>
+                      <tr className="text-zinc-500 text-xs uppercase tracking-wider border-b border-zinc-800">
+                        <th className="px-8 py-4 font-bold">Horário</th>
+                        <th className="px-8 py-4 font-bold">Tipo</th>
+                        <th className="px-8 py-4 font-bold">Jogo / Alvo</th>
+                        <th className="px-8 py-4 font-bold">ID da Sessão</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/50">
+                      {recentEvents.length > 0 ? (
+                        recentEvents.map((evt) => (
+                          <tr key={evt.id} className="hover:bg-zinc-800/30 transition-colors">
+                            <td className="px-8 py-4 text-xs text-zinc-400 whitespace-nowrap">
+                              {formatFirestoreDate(evt.timestamp, 'HH:mm:ss (dd/MM)')}
+                            </td>
+                            <td className="px-8 py-4">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-orange-500/10 text-orange-400 border border-orange-500/20 font-mono">
+                                {evt.type}
+                              </span>
+                            </td>
+                            <td className="px-8 py-4 text-sm text-zinc-300 font-medium">
+                              {evt.gameId ? getGameName(evt.gameId) : evt.page || 'N/A'}
+                            </td>
+                            <td className="px-8 py-4 text-xs text-zinc-500 font-mono">
+                              {evt.sessionId ? evt.sessionId.substring(0, 8) + '...' : 'N/A'}
+                            </td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={4} className="px-8 py-10 text-center text-zinc-600 italic">
+                            Nenhum evento registrado recentemente.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden">
+                <div className="p-8 border-b border-zinc-800 flex justify-between items-center">
+                  <div className="flex items-center gap-3">
+                    <Mail className="w-5 h-5 text-orange-500" />
+                    <div>
+                      <h3 className="text-xl font-bold text-white">Mensagens de Contato</h3>
+                      <p className="text-xs text-zinc-500 mt-1">Mensagens enviadas pelo formulário público do site</p>
+                    </div>
+                  </div>
+                  <span className="text-xs text-zinc-500 uppercase tracking-widest font-bold">{contactMessages.length} recebidas</span>
+                </div>
+                <div className="divide-y divide-zinc-800/60">
+                  {contactMessages.length > 0 ? contactMessages.map((msg) => (
+                    <div key={msg.id} className="p-6 hover:bg-zinc-800/20 transition-colors space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-white text-sm">{msg.name || 'Visitante'}</span>
+                          <span className="text-xs font-mono text-zinc-400">({msg.email})</span>
+                        </div>
+                        <span className="text-[11px] text-zinc-500">{formatFirestoreDate(msg.createdAt, 'dd/MM/yyyy HH:mm')}</span>
+                      </div>
+                      <p className="text-sm text-zinc-300 whitespace-pre-wrap">{msg.message}</p>
+                    </div>
+                  )) : (
+                    <div className="px-8 py-10 text-center text-zinc-600 italic text-sm">
+                      Nenhuma mensagem de contato recebida ainda.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'admin_logs' && (
+            <div className="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden">
+              <div className="p-8 border-b border-zinc-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 bg-orange-500/10 rounded-xl text-orange-500">
+                    <FileText className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-bold text-white">Logs Administrativos & Auditoria</h3>
+                    <p className="text-xs text-zinc-500 mt-1">Registro persistente de ações críticas, erros e eventos de segurança</p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {(['all', 'info', 'warn', 'error', 'critical'] as const).map((lvl) => (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setLogLevelFilter(lvl)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase transition-all ${
+                        logLevelFilter === lvl
+                          ? 'bg-orange-500 text-white'
+                          : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {lvl === 'all' ? 'Todos' : lvl}
+                    </button>
+                  ))}
+                </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
                     <tr className="text-zinc-500 text-xs uppercase tracking-wider border-b border-zinc-800">
-                      <th className="px-8 py-4 font-bold">Horário</th>
-                      <th className="px-8 py-4 font-bold">Tipo</th>
-                      <th className="px-8 py-4 font-bold">Jogo / Alvo</th>
-                      <th className="px-8 py-4 font-bold">ID da Sessão</th>
+                      <th className="px-6 py-4 font-bold">Data / Hora</th>
+                      <th className="px-6 py-4 font-bold">Nível</th>
+                      <th className="px-6 py-4 font-bold">Categoria</th>
+                      <th className="px-6 py-4 font-bold">Mensagem</th>
+                      <th className="px-6 py-4 font-bold">Operador</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/50">
-                    {recentEvents.length > 0 ? (
-                      recentEvents.map((evt) => (
-                        <tr key={evt.id} className="hover:bg-zinc-800/30 transition-colors">
-                          <td className="px-8 py-4 text-xs text-zinc-400 whitespace-nowrap">
-                            {evt.timestamp?.toDate ? format(evt.timestamp.toDate(), 'HH:mm:ss (dd/MM)', { locale: ptBR }) : 'Agora'}
-                          </td>
-                          <td className="px-8 py-4">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-orange-500/10 text-orange-400 border border-orange-500/20 font-mono">
-                              {evt.type}
-                            </span>
-                          </td>
-                          <td className="px-8 py-4 text-sm text-zinc-300 font-medium">
-                            {evt.gameId ? getGameName(evt.gameId) : evt.page || 'N/A'}
-                          </td>
-                          <td className="px-8 py-4 text-xs text-zinc-500 font-mono">
-                            {evt.sessionId ? evt.sessionId.substring(0, 8) + '...' : 'N/A'}
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
+                    {filteredLogs.length > 0 ? filteredLogs.map((log) => (
+                      <tr key={log.id} className="hover:bg-zinc-800/30 transition-colors">
+                        <td className="px-6 py-4 text-xs text-zinc-400 whitespace-nowrap">
+                          {formatFirestoreDate(log.timestamp, 'dd/MM HH:mm:ss')}
+                        </td>
+                        <td className="px-6 py-4">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                            log.level === 'critical' || log.level === 'error'
+                              ? 'bg-red-500/15 text-red-400 border border-red-500/30'
+                              : log.level === 'warn'
+                              ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                              : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                          }`}>
+                            {log.level || 'info'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 text-xs font-mono text-zinc-400 uppercase">{log.category || 'general'}</td>
+                        <td className="px-6 py-4 text-sm text-zinc-200 max-w-md">{log.message}</td>
+                        <td className="px-6 py-4 text-xs font-mono text-zinc-500">{log.userEmail || 'Sistema'}</td>
+                      </tr>
+                    )) : (
                       <tr>
-                        <td colSpan={4} className="px-8 py-10 text-center text-zinc-600 italic">
-                          Nenhum evento registrado recentemente.
+                        <td colSpan={5} className="px-8 py-12 text-center text-zinc-600 italic">
+                          Nenhum log registrado para o filtro selecionado.
                         </td>
                       </tr>
                     )}
@@ -671,15 +862,117 @@ export const AdminPage = () => {
             </div>
           )}
 
+          {activeTab === 'users_permissions' && (
+            <div className="space-y-8">
+              <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-8">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 pb-6 border-b border-zinc-800">
+                  <div className="flex items-center gap-3">
+                    <div className="p-3 bg-orange-500/10 rounded-2xl text-orange-500">
+                      <UserCog className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h3 className="text-xl font-bold text-white">Administradores Autorizados & Permissões (RBAC)</h3>
+                      <p className="text-xs text-zinc-500 mt-1">Identidades verificadas com acesso ao Admin Master e regras de proteção no servidor</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRevealAdminEmails((prev) => !prev)}
+                    className="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-bold flex items-center gap-2 transition-all"
+                  >
+                    {revealAdminEmails ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    <span>{revealAdminEmails ? 'Ocultar E-mails' : 'Revelar E-mails'}</span>
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left">
+                    <thead>
+                      <tr className="text-zinc-500 text-xs uppercase tracking-wider border-b border-zinc-800">
+                        <th className="px-6 py-4 font-bold">Conta</th>
+                        <th className="px-6 py-4 font-bold">Perfil (Role)</th>
+                        <th className="px-6 py-4 font-bold">Vínculo UID</th>
+                        <th className="px-6 py-4 font-bold">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/50">
+                      {adminRecords.length > 0 ? adminRecords.map((adm) => (
+                        <tr key={adm.id} className="hover:bg-zinc-800/30 transition-colors">
+                          <td className="px-6 py-4 font-mono text-sm text-white">
+                            {revealAdminEmails ? adm.id : maskEmail(adm.id)}
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase bg-orange-500/15 text-orange-400 border border-orange-500/30">
+                              {adm.role || 'admin'}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4 font-mono text-xs text-zinc-400">
+                            {adm.uid ? `${String(adm.uid).slice(0, 10)}...` : 'Vinculado ao e-mail'}
+                          </td>
+                          <td className="px-6 py-4">
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase ${
+                              adm.verified !== false
+                                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                : 'bg-red-500/15 text-red-400 border border-red-500/30'
+                            }`}>
+                              <CheckCircle2 className="w-3 h-3" />
+                              {adm.verified !== false ? 'Verificado' : 'Bloqueado'}
+                            </span>
+                          </td>
+                        </tr>
+                      )) : (
+                        <tr>
+                          <td colSpan={4} className="px-6 py-8 text-center text-zinc-500 text-sm">
+                            Sessão atual: {revealAdminEmails ? user?.email : maskEmail(user?.email || '')} (Owner)
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 space-y-2">
+                  <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
+                    <ShieldCheck className="w-5 h-5" />
+                    <span>Autenticação Obrigatória</span>
+                  </div>
+                  <p className="text-xs text-zinc-400 leading-relaxed">
+                    Todas as mutações administrativas no catálogo, banners, logs e APIs exigem token Firebase válido com <code className="text-zinc-300">email_verified = true</code> e 2FA ativo.
+                  </p>
+                </div>
+                <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 space-y-2">
+                  <div className="flex items-center gap-2 text-orange-400 font-bold text-sm">
+                    <ShieldCheck className="w-5 h-5" />
+                    <span>Expiração de Sessão</span>
+                  </div>
+                  <p className="text-xs text-zinc-400 leading-relaxed">
+                    Bloqueio automático após 30 minutos de inatividade e expiração absoluta da sessão a cada 8 horas, com lockout progressivo anti-bruteforce.
+                  </p>
+                </div>
+                <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 space-y-2">
+                  <div className="flex items-center gap-2 text-cyan-400 font-bold text-sm">
+                    <ShieldCheck className="w-5 h-5" />
+                    <span>Proteção Server-Side</span>
+                  </div>
+                  <p className="text-xs text-zinc-400 leading-relaxed">
+                    Regras estritas do Firestore e middleware <code className="text-zinc-300">verifyAdmin</code> impedem escalonamento de privilégios ou exclusões indevidas.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {activeTab === 'realtime' && (
             <div className="space-y-10">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <StatCard title="Usuários Ativos Agora" value={stats.activeNow} icon={Activity} />
-                <StatCard title="Acessos nas Últimas 24h" value={stats.last7Days} icon={TrendingUp} />
+                <StatCard title="Acessos nas Últimas 24h" value={stats.last24h} icon={TrendingUp} />
               </div>
               <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-8 min-h-[400px]">
                 <Suspense fallback={<div className="h-full flex items-center justify-center text-zinc-600 animate-pulse font-bold uppercase tracking-widest">Carregando Gráficos...</div>}>
-                  <DashboardCharts data={realtimeData} gameStats={gameStats} />
+                  <DashboardCharts data={realtimeData} gameStats={gameStats} gamesCatalog={gamesCatalog} />
                 </Suspense>
               </div>
             </div>
@@ -702,7 +995,7 @@ export const AdminPage = () => {
             </div>
           )}
 
-          {activeTab !== 'overview' && activeTab !== 'visitors' && activeTab !== 'manage_games' && activeTab !== 'manage_banners' && activeTab !== 'game_stats' && activeTab !== 'activity' && activeTab !== 'realtime' && activeTab !== 'settings' && activeTab !== 'security' && activeTab !== 'system_test' && (
+          {!['overview', 'visitors', 'manage_games', 'manage_banners', 'game_stats', 'activity', 'admin_logs', 'users_permissions', 'realtime', 'settings', 'security', 'system_test'].includes(activeTab) && (
             <div className="flex flex-col items-center justify-center h-[60vh] text-center">
               <div className="p-6 bg-zinc-900 border border-zinc-800 rounded-full mb-6">
                 <Activity className="w-12 h-12 text-orange-500" />

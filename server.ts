@@ -15,6 +15,7 @@ import {
   confirmPublication,
   rollbackPublication,
   restoreLatestGameBackup,
+  deletePublishedGameFiles,
   getPublicationRecord,
   listBackupsForSlug,
   withSlugLock,
@@ -292,7 +293,7 @@ const corsOptions: cors.CorsOptions = {
     }
     return callback(null, false);
   },
-  methods: ['GET', 'POST', 'OPTIONS'],
+  methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Authorization', 'Content-Type'],
   optionsSuccessStatus: 204,
 };
@@ -309,12 +310,16 @@ app.use(express.json({ limit: '50mb' }));
 const BLOCKED_INTERNAL_PATH_PATTERNS = [
   /^\/server(?:-publisher)?\.(?:js|ts|mjs|cjs|map)$/i,
   /^\/server-dist(?:\/|$)/i,
+  /^\/scripts(?:\/|$)/i,
   /^\/tsconfig(?:\.[^/]+)?\.json$/i,
   /^\/package(?:-lock)?\.json$/i,
+  /^\/bun\.lock$/i,
+  /^\/vercel\.json$/i,
   /^\/firebase-applet-config\.json$/i,
   /^\/firebase-blueprint\.json$/i,
   /^\/firestore\.rules$/i,
-  /^\/\.env(?:\.|$)/i,
+  /^\/storage\.rules$/i,
+  /(?:^|\/)\.env(?:\.|$)/i,
   /^\/\.games-backups(?:\/|$)/i,
 ];
 
@@ -924,6 +929,77 @@ app.post('/api/games/:slug/restore', verifyAdmin, async (req, res) => {
   }
 });
 
+// Delete published game files (local extracted folder, backups, and Firebase Storage ZIP/backups)
+async function handleDeletePublishedGame(req: express.Request, res: express.Response) {
+  const { slug } = req.params;
+  if (!isValidSlug(slug)) {
+    return res.status(400).json({ success: false, error: 'Slug inválido.', code: 'INVALID_SLUG' });
+  }
+
+  const opId = `del-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  try {
+    const result = await withSlugLock(slug, opId, async () => {
+      const localResult = await deletePublishedGameFiles({
+        baseGamesDir,
+        backupsDir: baseBackupsDir,
+        slug,
+      });
+
+      let removedRemote = false;
+      try {
+        if (await isStorageBucketAvailable()) {
+          const activeBucket = getActiveBucket();
+          const mainFile = activeBucket.file(`games/${slug}.zip`);
+          const [exists] = await mainFile.exists();
+          if (exists) {
+            await mainFile.delete({ ignoreNotFound: true });
+            removedRemote = true;
+          }
+          const [backupFiles] = await activeBucket.getFiles({ prefix: `games/.backups/${slug}/` });
+          for (const bf of backupFiles) {
+            await bf.delete({ ignoreNotFound: true }).catch(() => {});
+            removedRemote = true;
+          }
+        }
+      } catch (storageErr: any) {
+        console.warn(`[DeleteGame] Falha não bloqueante ao limpar Storage de "${slug}":`, storageErr?.message || storageErr);
+      }
+
+      return {
+        ...localResult,
+        removedRemote,
+      };
+    });
+
+    return res.json({
+      success: true,
+      slug,
+      removedLocal: result.removedLocal,
+      removedBackups: result.removedBackups,
+      removedRemote: result.removedRemote,
+    });
+  } catch (err: any) {
+    if (err instanceof PublishError) {
+      return res.status(err.status).json({
+        success: false,
+        error: err.message,
+        code: err.code,
+        details: err.details,
+      });
+    }
+    console.error('Delete game files error:', err);
+    return res.status(500).json({
+      success: false,
+      error: 'Erro ao limpar arquivos do jogo publicado.',
+      code: 'DELETE_GAME_FAILED',
+      details: err?.message,
+    });
+  }
+}
+
+app.delete('/api/games/:slug', verifyAdmin, handleDeletePublishedGame);
+app.post('/api/games/:slug/delete', verifyAdmin, handleDeletePublishedGame);
+
 // Admin Verification API
 app.post('/api/games/verify', verifyAdmin, upload.single('zip'), async (req, res) => {
   if (!req.file) {
@@ -1030,8 +1106,8 @@ async function handleImageUpload(req: express.Request, res: express.Response) {
 app.post('/api/upload/image', verifyAdmin, upload.single('image'), handleImageUpload);
 app.post('/api/games/upload-cover', verifyAdmin, upload.single('image'), handleImageUpload);
 
-// Storage configuration & diagnostic status
-app.get('/api/storage/status', async (req, res) => {
+// Storage configuration & diagnostic status (Admin-only)
+app.get('/api/storage/status', verifyAdmin, async (req, res) => {
   const force = req.query.check === 'true';
   const available = await isStorageBucketAvailable(force);
 

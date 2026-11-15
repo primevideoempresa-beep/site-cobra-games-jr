@@ -1541,3 +1541,58 @@ export async function restoreLatestGameBackup(options: {
     return { record: updated, restoredLocal, restoredRemote };
   });
 }
+
+export async function deletePublishedGameFiles(options: {
+  baseGamesDir: string;
+  backupsDir?: string;
+  slug: string;
+}): Promise<{
+  removedLocal: boolean;
+  removedBackups: number;
+}> {
+  const { baseGamesDir, backupsDir = resolveDefaultBackupsDir(baseGamesDir), slug } = options;
+
+  if (!isValidSlug(slug)) {
+    throw new PublishError('Identificador (slug) do jogo inválido.', 400, 'INVALID_SLUG');
+  }
+
+  const resolvedBase = path.resolve(baseGamesDir);
+  const targetDir = path.resolve(resolvedBase, slug);
+  if (targetDir !== path.join(resolvedBase, slug)) {
+    throw new PublishError('Caminho inválido para exclusão.', 400, 'INVALID_SLUG');
+  }
+
+  let removedLocal = false;
+  if (fs.existsSync(targetDir)) {
+    removeDirectorySafely(targetDir);
+    removedLocal = !fs.existsSync(targetDir);
+  }
+
+  let removedBackups = 0;
+  const resolvedBackups = path.resolve(backupsDir);
+  const slugBackupDir = path.resolve(resolvedBackups, slug);
+  if (slugBackupDir === path.join(resolvedBackups, slug) && fs.existsSync(slugBackupDir)) {
+    removeDirectorySafely(slugBackupDir);
+    removedBackups++;
+  }
+
+  const pubDir = getPublicationsDir(backupsDir);
+  if (fs.existsSync(pubDir)) {
+    for (const fileName of fs.readdirSync(pubDir)) {
+      if (!fileName.endsWith('.json')) continue;
+      const fullPath = path.join(pubDir, fileName);
+      try {
+        const rec = JSON.parse(fs.readFileSync(fullPath, 'utf8')) as PublicationRecord;
+        if (rec && rec.slug === slug) {
+          fs.unlinkSync(fullPath);
+          removedBackups++;
+        }
+      } catch {
+        // Ignore malformed publication metadata file
+      }
+    }
+  }
+
+  return { removedLocal, removedBackups };
+}
+

@@ -112,7 +112,7 @@ export const UniversalGameAnalytics: React.FC<UniversalGameAnalyticsProps> = ({ 
           <div className="space-y-3">
             <div className="p-4 bg-zinc-800/40 border border-zinc-800 rounded-2xl flex items-center justify-between">
               <span className="text-sm font-bold text-white">D0 (Novos)</span>
-              <span className="text-xl font-black text-white">{racesStarted - retentionD1}</span>
+              <span className="text-xl font-black text-white">{Math.max(0, racesStarted - retentionD1)}</span>
             </div>
             <div className="p-4 bg-zinc-800/40 border border-zinc-800 rounded-2xl flex items-center justify-between border-l-4 border-l-cyan-500">
               <span className="text-sm font-bold text-cyan-400">D1 (Retornaram)</span>

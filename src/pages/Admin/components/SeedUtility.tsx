@@ -50,9 +50,10 @@ export const SeedUtility = () => {
         gamesCount++;
       }
 
-      // Seed Banners (Static from BannerCarousel logic)
+      // Seed Banners (Static from BannerCarousel logic) with deterministic IDs to avoid duplicates
       const defaultBanners = [
         {
+          id: 'default-lancamentos',
           badge: 'LANÇAMENTOS',
           badgeColor: 'from-cyan-500 to-blue-600',
           badgeIcon: 'sparkles',
@@ -67,6 +68,7 @@ export const SeedUtility = () => {
           order: 0
         },
         {
+          id: 'default-novidades',
           badge: 'NOVIDADES',
           badgeColor: 'from-purple-500 to-pink-600',
           badgeIcon: 'flame',
@@ -81,6 +83,7 @@ export const SeedUtility = () => {
           order: 1
         },
         {
+          id: 'default-categorias',
           badge: 'CATEGORIAS',
           badgeColor: 'from-blue-500 to-emerald-500',
           badgeIcon: 'grid',
@@ -97,11 +100,12 @@ export const SeedUtility = () => {
       ];
 
       for (const banner of defaultBanners) {
-        await addDoc(collection(db, 'banners'), {
-          ...banner,
+        const { id: bannerId, ...bannerFields } = banner;
+        await setDoc(doc(db, 'banners', bannerId), {
+          ...bannerFields,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
-        });
+        }, { merge: true });
       }
 
       setResults({ success: true, message: `${gamesCount} jogos e ${defaultBanners.length} banners importados com sucesso!` });

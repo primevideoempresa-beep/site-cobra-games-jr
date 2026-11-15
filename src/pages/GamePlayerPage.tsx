@@ -121,8 +121,13 @@ export const GamePlayerPage: React.FC = () => {
 
       try {
         const gameDoc = await getDoc(doc(db, 'games', gameId));
+        if (cancelled) return;
         if (gameDoc.exists()) {
           const gameData = { id: gameDoc.id, ...gameDoc.data() } as any;
+          if (gameData.active === false) {
+            navigate('/');
+            return;
+          }
           if (!gameData.iframeUrl && (gameData.title?.toLowerCase().includes('cobra') || gameId === 'cobra-pro-max')) {
             gameData.iframeUrl = '/cobra-pro-max.html';
           }
@@ -138,6 +143,7 @@ export const GamePlayerPage: React.FC = () => {
           }
         }
       } catch (err) {
+        if (cancelled) return;
         console.error('Error fetching game:', err);
         const localGame = otherGames.find(g => g.id === gameId);
         if (localGame) {
@@ -186,15 +192,25 @@ export const GamePlayerPage: React.FC = () => {
     setLoadError(null);
   };
 
-  const handleShare = () => {
-    if (navigator.share) {
-      navigator.share({
-        title: `Jogue ${game.title} na COBRA GAMES JR`,
-        url: window.location.href,
-      }).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      toast.success('Link copiado!');
+  const handleShare = async () => {
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `Jogue ${game.title} na COBRA GAMES JR`,
+          url: window.location.href,
+        });
+        return;
+      }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(window.location.href);
+        toast.success('Link copiado!');
+        return;
+      }
+      toast.error('Compartilhamento indisponível neste navegador.');
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        toast.error('Não foi possível copiar o link.');
+      }
     }
   };
 
@@ -341,7 +357,7 @@ export const GamePlayerPage: React.FC = () => {
              <div className="max-w-4xl mx-auto flex flex-col md:flex-row justify-between gap-8">
                 <div className="space-y-4 max-w-xl">
                    <h2 className="text-2xl font-black">{game.title}</h2>
-                   <p className="text-slate-400 text-sm leading-relaxed">{game.stats || 'Um jogo incrível da Cobra Games Jr.'}</p>
+                   <p className="text-slate-400 text-sm leading-relaxed">{game.description || game.stats || 'Um jogo incrível da Cobra Games Jr.'}</p>
                    <div className="flex gap-4">
                       <div className="bg-white/5 px-4 py-2 rounded-xl border border-white/5">
                          <p className="text-[10px] text-slate-500 uppercase font-bold">Categoria</p>
@@ -353,12 +369,21 @@ export const GamePlayerPage: React.FC = () => {
                       </div>
                    </div>
                 </div>
-                {game.playStoreUrl && (
+                {(game.playStoreUrl || game.appStoreUrl) && (
                   <div className="bg-blue-600/10 border border-blue-500/20 p-6 rounded-3xl flex flex-col justify-center items-center gap-4 h-fit">
                      <p className="text-xs font-bold text-blue-400 uppercase tracking-widest text-center">Melhor experiência no celular</p>
-                     <a href={game.playStoreUrl} target="_blank" rel="noopener noreferrer" className="bg-white text-blue-900 px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 active:scale-95 transition-all">
-                        <Download className="w-4 h-4" /> Instalar App
-                     </a>
+                     <div className="flex flex-wrap items-center justify-center gap-2">
+                       {game.playStoreUrl && (
+                         <a href={game.playStoreUrl} target="_blank" rel="noopener noreferrer" className="bg-white text-blue-900 px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 active:scale-95 transition-all">
+                            <Download className="w-4 h-4" /> Google Play
+                         </a>
+                       )}
+                       {game.appStoreUrl && (
+                         <a href={game.appStoreUrl} target="_blank" rel="noopener noreferrer" className="bg-white/10 hover:bg-white/20 text-white border border-white/10 px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 active:scale-95 transition-all">
+                            <Download className="w-4 h-4" /> App Store
+                         </a>
+                       )}
+                     </div>
                   </div>
                 )}
              </div>
