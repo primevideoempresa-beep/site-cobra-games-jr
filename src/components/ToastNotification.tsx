@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Bell, X, Sparkles, Rocket } from 'lucide-react';
 
 interface Toast {
@@ -14,6 +15,8 @@ const DEFAULT_DURATION = 6000;
 let toastCounter = 0;
 
 export const ToastNotification: React.FC = () => {
+  const location = useLocation();
+  const isAdminRoute = location.pathname.startsWith('/admin');
   const [toasts, setToasts] = useState<Toast[]>([]);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
@@ -54,6 +57,13 @@ export const ToastNotification: React.FC = () => {
   }, [removeToast]);
 
   useEffect(() => {
+    if (isAdminRoute) {
+      timersRef.current.forEach((t) => clearTimeout(t));
+      timersRef.current.clear();
+      setToasts([]);
+      return;
+    }
+
     const timer1 = setTimeout(() => {
       addToast({
         title: "Próximo lançamento!",
@@ -82,12 +92,12 @@ export const ToastNotification: React.FC = () => {
       timersRef.current.forEach((t) => clearTimeout(t));
       timersRef.current.clear();
     };
-  }, [addToast]);
+  }, [addToast, isAdminRoute]);
 
-  if (toasts.length === 0) return null;
+  if (isAdminRoute || toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-6 right-6 z-[100] flex flex-col gap-3 pointer-events-none">
+    <div className="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none max-w-[calc(100vw-2rem)]">
       {toasts.map((toast) => (
         <div
           key={toast.id}
@@ -98,7 +108,7 @@ export const ToastNotification: React.FC = () => {
           }`}
         >
           <div
-            className={`w-80 sm:w-96 rounded-2xl p-4 shadow-2xl border flex gap-4 items-start relative overflow-hidden ${
+            className={`w-64 sm:w-72 rounded-xl p-2.5 shadow-xl border flex gap-2.5 items-start relative overflow-hidden ${
               toast.type === 'launch'
                 ? 'bg-indigo-900 border-indigo-500 text-white'
                 : toast.type === 'update'
@@ -108,7 +118,7 @@ export const ToastNotification: React.FC = () => {
           >
             {/* Progress bar for auto-dismiss via CSS transform */}
             <div
-              className={`absolute bottom-0 left-0 right-0 h-1 origin-left ${
+              className={`absolute bottom-0 left-0 right-0 h-0.5 origin-left ${
                 toast.type === 'launch'
                   ? 'bg-indigo-400'
                   : toast.type === 'update'
@@ -121,7 +131,7 @@ export const ToastNotification: React.FC = () => {
             />
 
             <div
-              className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
                 toast.type === 'launch'
                   ? 'bg-indigo-500 text-white'
                   : toast.type === 'update'
@@ -129,17 +139,17 @@ export const ToastNotification: React.FC = () => {
                   : 'bg-blue-500 text-white'
               }`}
             >
-              {toast.type === 'launch' && <Rocket className="w-5 h-5" />}
-              {toast.type === 'update' && <Sparkles className="w-5 h-5" />}
-              {toast.type === 'info' && <Bell className="w-5 h-5" />}
+              {toast.type === 'launch' && <Rocket className="w-3.5 h-3.5" />}
+              {toast.type === 'update' && <Sparkles className="w-3.5 h-3.5" />}
+              {toast.type === 'info' && <Bell className="w-3.5 h-3.5" />}
             </div>
 
             <div className="flex-1 min-w-0">
-              <h4 className="font-bold text-sm mb-1 flex items-center gap-2">
-                <span>{toast.title}</span>
-                <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+              <h4 className="font-semibold text-xs mb-0.5 flex items-center gap-1.5 leading-tight">
+                <span className="truncate">{toast.title}</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shrink-0" />
               </h4>
-              <p className="text-xs text-slate-300 leading-relaxed">
+              <p className="text-[11px] text-slate-300 leading-snug">
                 {toast.message}
               </p>
             </div>
@@ -148,9 +158,9 @@ export const ToastNotification: React.FC = () => {
               type="button"
               aria-label="Fechar notificação"
               onClick={() => removeToast(toast.id)}
-              className="p-1 hover:bg-white/10 rounded-lg transition-colors text-slate-400 hover:text-white cursor-pointer"
+              className="p-0.5 hover:bg-white/10 rounded-md transition-colors text-slate-400 hover:text-white cursor-pointer shrink-0"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>

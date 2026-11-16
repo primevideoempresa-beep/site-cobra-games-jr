@@ -38,6 +38,7 @@ import {
   PublisherConfigError,
 } from '../../../lib/publisherApi';
 import { LoggerService } from '../../../services/logger';
+import { CatalogService } from '../../../services/catalogService';
 import { uploadImageFile } from '../../../lib/imageUpload';
 import {
   inspectGameZipInBrowser,
@@ -276,9 +277,13 @@ interface Game {
   order?: number;
 }
 
-export const GameManager = () => {
+interface GameManagerProps {
+  sharedGames?: Game[];
+}
+
+export const GameManager: React.FC<GameManagerProps> = ({ sharedGames }) => {
   const [games, setGames] = useState<Game[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(sharedGames === undefined);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingGame, setEditingGame] = useState<Game | null>(null);
@@ -307,6 +312,17 @@ export const GameManager = () => {
   });
 
   useEffect(() => {
+    if (sharedGames !== undefined) {
+      const sorted = [...sharedGames].sort((a, b) => {
+        const orderDiff = (typeof a.order === 'number' ? a.order : 999) - (typeof b.order === 'number' ? b.order : 999);
+        if (orderDiff !== 0) return orderDiff;
+        return (a.title || '').localeCompare(b.title || '');
+      });
+      setGames(sorted);
+      setLoading(false);
+      return;
+    }
+
     const unsub = onSnapshot(
       collection(db, 'games'),
       (snap) => {
@@ -318,6 +334,7 @@ export const GameManager = () => {
         });
         setGames(list);
         setLoading(false);
+        CatalogService.syncGamesFromAdmin(list).catch(() => {});
       },
       (err) => {
         const info = buildFirestoreErrorInfo(err, OperationType.LIST, 'games');
@@ -327,7 +344,7 @@ export const GameManager = () => {
       }
     );
     return unsub;
-  }, []);
+  }, [sharedGames]);
 
   const [gameToDelete, setGameToDelete] = useState<Game | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -601,6 +618,12 @@ export const GameManager = () => {
         }
       }
 
+      if (savedDocId) {
+        await CatalogService.upsertCachedGame({ id: savedDocId, ...cleanPayload }).catch(() => {});
+        const token = await auth.currentUser?.getIdToken().catch(() => null);
+        await CatalogService.notifyServerCatalogInvalidation(token).catch(() => {});
+      }
+
       toast.success(editingGame ? 'Jogo atualizado com sucesso' : 'Jogo adicionado com sucesso');
       setIsModalOpen(false);
     } catch (err: any) {
@@ -656,6 +679,11 @@ export const GameManager = () => {
         [field]: uploadRes.imageUrl,
         updatedAt: serverTimestamp()
       });
+      if (gameTarget) {
+        await CatalogService.upsertCachedGame({ ...gameTarget, [field]: uploadRes.imageUrl }).catch(() => {});
+        const token = await auth.currentUser?.getIdToken().catch(() => null);
+        await CatalogService.notifyServerCatalogInvalidation(token).catch(() => {});
+      }
       if (uploadRes.warning) {
         toast.warning(uploadRes.warning);
       }
@@ -724,6 +752,10 @@ export const GameManager = () => {
         userEmail: auth.currentUser.email,
       });
 
+      await CatalogService.removeCachedGame(target.id).catch(() => {});
+      const tokenForInvalidation = await auth.currentUser.getIdToken().catch(() => null);
+      await CatalogService.notifyServerCatalogInvalidation(tokenForInvalidation).catch(() => {});
+
       setGameToDelete(null);
       toast.success(`Jogo "${target.title}" excluído com sucesso!`);
       if (serverCleanupNote) {
@@ -747,11 +779,15 @@ export const GameManager = () => {
 
   const toggleFeatured = async (game: Game) => {
     try {
+      const nextFeatured = !game.isFeatured;
       await updateDoc(doc(db, 'games', game.id), {
-        isFeatured: !game.isFeatured,
+        isFeatured: nextFeatured,
         updatedAt: serverTimestamp()
       });
-      toast.success(`Jogo ${!game.isFeatured ? 'destacado' : 'removido dos destaques'}`);
+      await CatalogService.upsertCachedGame({ ...game, isFeatured: nextFeatured }).catch(() => {});
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      await CatalogService.notifyServerCatalogInvalidation(token).catch(() => {});
+      toast.success(`Jogo ${nextFeatured ? 'destacado' : 'removido dos destaques'}`);
     } catch (err: any) {
       toast.error(getFriendlyFirestoreErrorMessage(err, 'Erro ao atualizar destaque'));
     }
@@ -764,6 +800,9 @@ export const GameManager = () => {
         isUnderMaintenance: nextState,
         updatedAt: serverTimestamp()
       });
+      await CatalogService.upsertCachedGame({ ...game, isUnderMaintenance: nextState }).catch(() => {});
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      await CatalogService.notifyServerCatalogInvalidation(token).catch(() => {});
       if (nextState) {
         toast.warning(`Jogo "${game.title}" em MANUTENÇÃO!`);
       } else {

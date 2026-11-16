@@ -4,8 +4,6 @@ import {
   serverTimestamp, 
   doc, 
   setDoc, 
-  getDoc,
-  updateDoc,
   increment 
 } from 'firebase/firestore';
 import { db, logFirebaseEvent } from '../lib/firebase';
@@ -62,6 +60,8 @@ const SESSION_ID_KEY = 'cg_session_id';
 const FIRST_VISIT_KEY = 'cg_first_visit_ts';
 const DESK_RACER_PLAY_COUNT_KEY = 'cg_dr_play_count';
 const DESK_RACER_LAST_PLAYED_KEY = 'cg_dr_last_played_ts';
+const VISITOR_SYNCED_KEY = 'cg_visitor_synced_v1';
+const SESSION_SYNCED_KEY = 'cg_session_synced_v1';
 
 export class AnalyticsService {
   private static visitorId: string | null = null;
@@ -138,7 +138,7 @@ export class AnalyticsService {
     if (!this.visitorId) return;
     try {
       const visitorRef = doc(db, 'visitors', this.visitorId);
-      const existing = await getDoc(visitorRef).catch(() => null);
+      const alreadySynced = safeStorage.getItem(VISITOR_SYNCED_KEY, 'local') === this.visitorId;
       const payload: Record<string, any> = {
         id: this.visitorId,
         lastVisit: serverTimestamp(),
@@ -148,10 +148,13 @@ export class AnalyticsService {
         region: 'Unknown',
         country: 'Unknown',
       };
-      if (!existing || !existing.exists()) {
+      if (!alreadySynced) {
         payload.firstVisit = serverTimestamp();
       }
       await setDoc(visitorRef, payload, { merge: true });
+      if (!alreadySynced) {
+        safeStorage.setItem(VISITOR_SYNCED_KEY, this.visitorId, 'local');
+      }
     } catch (e) {
       // Ignorar silenciosamente falhas de rede transitórias no profile
     }
@@ -161,7 +164,7 @@ export class AnalyticsService {
     if (!this.visitorId || !this.sessionId) return;
     try {
       const sessionRef = doc(db, 'sessions', this.sessionId);
-      const existing = await getDoc(sessionRef).catch(() => null);
+      const alreadySynced = safeStorage.getItem(SESSION_SYNCED_KEY, 'session') === this.sessionId;
       const payload: Record<string, any> = {
         id: this.sessionId,
         visitorId: this.visitorId,
@@ -169,10 +172,13 @@ export class AnalyticsService {
         device: this.getDeviceType(),
         browser: this.getBrowser(),
       };
-      if (!existing || !existing.exists()) {
+      if (!alreadySynced) {
         payload.startTime = serverTimestamp();
       }
       await setDoc(sessionRef, payload, { merge: true });
+      if (!alreadySynced) {
+        safeStorage.setItem(SESSION_SYNCED_KEY, this.sessionId, 'session');
+      }
     } catch (e) {
       // Ignorar silenciosamente falhas de rede transitórias na sessão
     }

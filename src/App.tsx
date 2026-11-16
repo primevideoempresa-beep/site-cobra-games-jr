@@ -17,11 +17,12 @@ import { CookiePolicyModal } from './components/CookiePolicyModal';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { TermsOfUseModal } from './components/TermsOfUseModal';
-import { collection, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
+import { RefreshCw, WifiOff } from 'lucide-react';
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from './lib/firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameShareButtons } from './components/GameShareButtons';
-import { otherGames } from './data';
+import { CatalogService, type PublicGameItem } from './services/catalogService';
 
 // Global error listener to capture non-React fatal errors with sensitive data sanitization
 if (typeof window !== 'undefined') {
@@ -214,46 +215,85 @@ const OtherGames: React.FC<OtherGamesProps> = ({
   setActiveCategory: propSetActiveCategory,
 }) => {
   const navigate = useNavigate();
-  const [games, setGames] = useState<any[]>(otherGames);
-  const [loading, setLoading] = useState(false);
+  const [games, setGames] = useState<PublicGameItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [catalogStatus, setCatalogStatus] = useState<{
+    stale: boolean;
+    quotaExceeded: boolean;
+    offline: boolean;
+    errorMessage: string | null;
+  }>({
+    stale: false,
+    quotaExceeded: false,
+    offline: false,
+    errorMessage: null,
+  });
   const [internalCategory, setInternalCategory] = useState('Todos');
   const activeCategory = propActiveCategory ?? internalCategory;
   const setActiveCategory = propSetActiveCategory ?? setInternalCategory;
   const [searchQuery, setSearchQuery] = useState('');
-  
-  useEffect(() => {
+
+  const loadCatalog = React.useCallback(async (forceRefresh = false) => {
     try {
-      const unsub = onSnapshot(collection(db, 'games'), (snap) => {
-        const remoteGames = snap.docs
-          .map(doc => {
-            const data = doc.data();
-            return {
-              id: doc.id,
-              ...data,
-              // Fallback for iframeUrl if title contains cobra and iframeUrl is empty
-              iframeUrl: data.iframeUrl || (data.title?.toLowerCase().includes('cobra') ? '/cobra-pro-max.html' : '')
-            } as any;
-          })
-          .filter(g => g.active !== false)
-          .sort((a, b) => {
-            const orderA = typeof a.order === 'number' ? a.order : 999;
-            const orderB = typeof b.order === 'number' ? b.order : 999;
-            if (orderA !== orderB) return orderA - orderB;
-            return String(a.title || '').localeCompare(String(b.title || ''));
-          });
-        setGames(remoteGames);
-        setLoading(false);
-      }, (err) => {
-        console.warn('Error fetching Firestore games, using local catalog:', err);
-        setGames(otherGames);
-        setLoading(false);
+      const result = await CatalogService.getGamesCatalog({ forceRefresh });
+      setGames(result.items);
+      setHasMore(result.hasMore);
+      setCatalogStatus({
+        stale: result.stale,
+        quotaExceeded: result.quotaExceeded,
+        offline: result.offline,
+        errorMessage: result.errorMessage,
       });
-      return unsub;
     } catch (err) {
-      console.warn('Failed to setup games listener:', err);
+      console.warn('Error loading games catalog:', err);
+      setCatalogStatus((prev) => ({
+        ...prev,
+        errorMessage: prev.errorMessage || 'Não foi possível carregar o catálogo de jogos no momento.',
+      }));
+    } finally {
       setLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const run = async () => {
+      if (!active) return;
+      await loadCatalog(false);
+    };
+    run();
+
+    const unsubscribeSync = CatalogService.subscribeUpdates('games', () => {
+      if (active) {
+        loadCatalog(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubscribeSync();
+    };
+  }, [loadCatalog]);
+
+  const handleLoadMore = async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const result = await CatalogService.loadMoreGames();
+      setGames(result.items);
+      setHasMore(result.hasMore);
+      setCatalogStatus((prev) => ({
+        ...prev,
+        stale: result.stale,
+        quotaExceeded: result.quotaExceeded,
+        offline: result.offline,
+      }));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const categories = useMemo(() => {
     const cats = new Set(['Todos']);
@@ -344,104 +384,172 @@ const OtherGames: React.FC<OtherGamesProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-        {filteredGames.length > 0 ? (
-          filteredGames.map((game, idx) => (
-            <div 
-              key={game.id ? String(game.id) : `game-fallback-${idx}`} 
-              className="group p-4 sm:p-5 rounded-2xl border border-slate-100 hover:border-blue-100 hover:shadow-lg hover:shadow-blue-50/50 transition-all duration-300 bg-white flex flex-col gap-4"
-            >
-              <div className="flex items-start gap-3.5 sm:gap-4">
-                <div className="relative w-12 h-12 sm:w-14 sm:h-14 bg-slate-50 rounded-xl flex items-center justify-center shrink-0 text-slate-400 group-hover:bg-blue-50 group-hover:text-blue-600 transition-colors overflow-hidden">
-                  {game.image ? (
-                    <img src={game.image} alt={game.title} className="w-full h-full object-cover" />
-                  ) : (
-                    <Gamepad2 className="w-6 h-6 sm:w-7 sm:h-7" />
-                  )}
+      {(catalogStatus.stale || catalogStatus.offline || catalogStatus.quotaExceeded) && games.length > 0 && (
+        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs sm:text-sm text-amber-900">
+          <div className="flex items-center gap-2.5">
+            <WifiOff className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              {catalogStatus.offline
+                ? 'Modo offline ativo: exibindo o catálogo salvo em cache neste dispositivo.'
+                : 'Exibindo catálogo salvo em cache enquanto o banco de dados sincroniza.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => loadCatalog(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-colors shrink-0 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Atualizar</span>
+          </button>
+        </div>
+      )}
+
+      {games.length === 0 && catalogStatus.errorMessage ? (
+        <div className="rounded-3xl border border-slate-200 bg-slate-50 p-8 sm:p-12 text-center max-w-2xl mx-auto">
+          <div className="w-14 h-14 rounded-2xl bg-blue-100 text-blue-600 flex items-center justify-center mx-auto mb-4">
+            <Gamepad2 className="w-7 h-7" />
+          </div>
+          <h4 className="text-lg sm:text-xl font-bold text-slate-900 mb-2">
+            Catálogo temporariamente indisponível
+          </h4>
+          <p className="text-sm text-slate-600 mb-6 leading-relaxed">
+            {catalogStatus.errorMessage}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              loadCatalog(true);
+            }}
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition-colors cursor-pointer"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>Tentar novamente</span>
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+            {filteredGames.length > 0 ? (
+              filteredGames.map((game, idx) => (
+                <div 
+                  key={game.id ? String(game.id) : `game-fallback-${idx}`} 
+                  className="group p-4 sm:p-5 rounded-2xl border border-slate-100 hover:border-blue-100 hover:shadow-lg hover:shadow-blue-50/50 transition-all duration-300 bg-white flex flex-col gap-4"
+                >
+                  <div className="flex items-start gap-3.5 sm:gap-4">
+                    <div className="relative w-12 h-12 sm:w-14 sm:h-14 bg-slate-50 rounded-xl flex items-center justify-center shrink-0 text-slate-400 group-hover:bg-blue-50 group-hover:text-blue-600 transition-colors overflow-hidden">
+                      {game.image ? (
+                        <img src={game.image} alt={game.title} className="w-full h-full object-cover" />
+                      ) : (
+                        <Gamepad2 className="w-6 h-6 sm:w-7 sm:h-7" />
+                      )}
+                      {game.isUnderMaintenance && (
+                        <div className="absolute inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center text-amber-300" title="Jogo em Manutenção">
+                          <Wrench className="w-5 h-5 animate-pulse" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h4 className="font-bold text-slate-900 text-sm sm:text-base mb-1 truncate flex items-center gap-1.5">
+                        <span className="truncate">{game.title}</span>
+                      </h4>
+                      <div className="text-xs sm:text-sm text-slate-500 font-medium mb-1 truncate">{game.stats}</div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md inline-block">{game.category}</span>
+                        {game.isUnderMaintenance && (
+                          <span className="text-[10px] font-bold text-amber-700 bg-amber-100 border border-amber-300/60 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
+                            <Wrench className="w-2.5 h-2.5 text-amber-600" /> <span>Em Manutenção</span>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
                   {game.isUnderMaintenance && (
-                    <div className="absolute inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center text-amber-300" title="Jogo em Manutenção">
-                      <Wrench className="w-5 h-5 animate-pulse" />
+                    <div className="bg-amber-50/90 border border-amber-200/80 rounded-xl p-2.5 flex items-start gap-2 text-xs text-amber-800">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <p className="line-clamp-2 leading-tight">
+                        {game.maintenanceMessage || 'Este jogo está em manutenção temporária para melhorias. Voltaremos em breve!'}
+                      </p>
                     </div>
                   )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h4 className="font-bold text-slate-900 text-sm sm:text-base mb-1 truncate flex items-center gap-1.5">
-                    <span className="truncate">{game.title}</span>
-                  </h4>
-                  <div className="text-xs sm:text-sm text-slate-500 font-medium mb-1 truncate">{game.stats}</div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md inline-block">{game.category}</span>
-                    {game.isUnderMaintenance && (
-                      <span className="text-[10px] font-bold text-amber-700 bg-amber-100 border border-amber-300/60 px-2 py-0.5 rounded-md inline-flex items-center gap-1">
-                        <Wrench className="w-2.5 h-2.5 text-amber-600" /> <span>Em Manutenção</span>
-                      </span>
+
+                  <div className="flex flex-col gap-3 mt-auto">
+                    {game.isUnderMaintenance ? (
+                      <button
+                        key="btn-maintenance"
+                        type="button"
+                        onClick={() => handlePlayGame(game)}
+                        className="w-full bg-amber-500 hover:bg-amber-600 text-white rounded-xl py-2.5 font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] text-sm shadow-sm shadow-amber-500/20 cursor-pointer"
+                        title="Jogo em manutenção. Clique para ver detalhes."
+                      >
+                        <Wrench className="w-4 h-4 shrink-0" />
+                        <span>Em Manutenção</span>
+                      </button>
+                    ) : (
+                      <button
+                        key="btn-play"
+                        type="button"
+                        onClick={() => handlePlayGame(game)}
+                        className="w-full bg-blue-600 hover:bg-blue-500 text-white rounded-xl py-2.5 font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] text-sm shadow-sm cursor-pointer"
+                      >
+                        <Play className="w-4 h-4 fill-current shrink-0" />
+                        <span>Jogar Agora</span>
+                      </button>
                     )}
+                    <div className="flex items-center justify-center gap-4">
+                      <a
+                        href={getStoreUrl(game, 'play')}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => trackStoreClick(game, 'play')}
+                        className="text-[10px] sm:text-xs font-bold text-slate-400 hover:text-slate-900 cursor-pointer flex items-center gap-1 transition-colors"
+                      >
+                        <PlaySquare className="w-3 h-3 shrink-0"/>
+                        <span>Google Play</span>
+                      </a>
+                      <a
+                        href={getStoreUrl(game, 'apple')}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => trackStoreClick(game, 'apple')}
+                        className="text-[10px] sm:text-xs font-bold text-slate-400 hover:text-slate-900 cursor-pointer flex items-center gap-1 transition-colors"
+                      >
+                        <Apple className="w-3 h-3 shrink-0"/>
+                        <span>App Store</span>
+                      </a>
+                    </div>
+                    <GameShareButtons game={game} />
                   </div>
                 </div>
-              </div>
+              ))
+            ) : (
+              <p key="no-games-found" className="text-center text-slate-500 py-10 col-span-full text-sm sm:text-base">Nenhum jogo encontrado para esta pesquisa.</p>
+            )}
+          </div>
 
-              {game.isUnderMaintenance && (
-                <div className="bg-amber-50/90 border border-amber-200/80 rounded-xl p-2.5 flex items-start gap-2 text-xs text-amber-800">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                  <p className="line-clamp-2 leading-tight">
-                    {game.maintenanceMessage || 'Este jogo está em manutenção temporária para melhorias. Voltaremos em breve!'}
-                  </p>
-                </div>
-              )}
-
-              <div className="flex flex-col gap-3 mt-auto">
-                {game.isUnderMaintenance ? (
-                  <button
-                    key="btn-maintenance"
-                    type="button"
-                    onClick={() => handlePlayGame(game)}
-                    className="w-full bg-amber-500 hover:bg-amber-600 text-white rounded-xl py-2.5 font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] text-sm shadow-sm shadow-amber-500/20 cursor-pointer"
-                    title="Jogo em manutenção. Clique para ver detalhes."
-                  >
-                    <Wrench className="w-4 h-4 shrink-0" />
-                    <span>Em Manutenção</span>
-                  </button>
+          {hasMore && (
+            <div className="mt-10 flex justify-center">
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                className="px-7 py-3 rounded-full bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-bold text-sm transition-all flex items-center gap-2 shadow-md cursor-pointer"
+              >
+                {loadingMore ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Carregando mais jogos...</span>
+                  </>
                 ) : (
-                  <button
-                    key="btn-play"
-                    type="button"
-                    onClick={() => handlePlayGame(game)}
-                    className="w-full bg-blue-600 hover:bg-blue-500 text-white rounded-xl py-2.5 font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] text-sm shadow-sm cursor-pointer"
-                  >
-                    <Play className="w-4 h-4 fill-current shrink-0" />
-                    <span>Jogar Agora</span>
-                  </button>
+                  <span>Carregar mais jogos</span>
                 )}
-                <div className="flex items-center justify-center gap-4">
-                  <a
-                    href={getStoreUrl(game, 'play')}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => trackStoreClick(game, 'play')}
-                    className="text-[10px] sm:text-xs font-bold text-slate-400 hover:text-slate-900 cursor-pointer flex items-center gap-1 transition-colors"
-                  >
-                    <PlaySquare className="w-3 h-3 shrink-0"/>
-                    <span>Google Play</span>
-                  </a>
-                  <a
-                    href={getStoreUrl(game, 'apple')}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => trackStoreClick(game, 'apple')}
-                    className="text-[10px] sm:text-xs font-bold text-slate-400 hover:text-slate-900 cursor-pointer flex items-center gap-1 transition-colors"
-                  >
-                    <Apple className="w-3 h-3 shrink-0"/>
-                    <span>App Store</span>
-                  </a>
-                </div>
-                <GameShareButtons game={game} />
-              </div>
+              </button>
             </div>
-          ))
-        ) : (
-          <p key="no-games-found" className="text-center text-slate-500 py-10 col-span-full text-sm sm:text-base">Nenhum jogo encontrado para esta pesquisa.</p>
-        )}
-      </div>
+          )}
+        </>
+      )}
     </section>
   );
 };
@@ -741,7 +849,7 @@ export default function App() {
         <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      <ToastNotification />
+      {!location.pathname.startsWith('/admin') && <ToastNotification />}
     </ErrorBoundary>
   );
 }

@@ -61,7 +61,34 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function isFirestoreQuotaError(error: unknown): boolean {
+  if (!error) return false;
+  const errObj = error as { code?: unknown; message?: unknown };
+  const code = String(errObj?.code || '').toLowerCase();
+  const message = String(errObj?.message || error || '');
+  return (
+    code === 'resource-exhausted' ||
+    /quota exceeded|free daily read units|resource_exhausted/i.test(message)
+  );
+}
+
+export function isFirestoreUnavailableError(error: unknown): boolean {
+  if (!error) return false;
+  const errObj = error as { code?: unknown; message?: unknown };
+  const code = String(errObj?.code || '').toLowerCase();
+  const message = String(errObj?.message || error || '');
+  return (
+    code === 'unavailable' ||
+    code === 'network-request-failed' ||
+    code === 'failed-precondition' ||
+    /client is offline|network|unavailable|failed to fetch/i.test(message)
+  );
+}
+
 export function getFriendlyFirestoreErrorMessage(error: any, fallback: string): string {
+  if (isFirestoreQuotaError(error)) {
+    return 'O limite diário de leituras do banco de dados foi atingido temporariamente. Exibindo dados em cache quando disponíveis; a cota é renovada automaticamente.';
+  }
   const code = String(error?.code || '');
   if (code === 'permission-denied' || String(error?.message || '').includes('PERMISSION_DENIED')) {
     return 'Permissão negada no servidor. Verifique se sua conta administrativa e o 2FA estão ativos.';

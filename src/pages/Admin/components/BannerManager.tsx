@@ -36,6 +36,7 @@ import {
   getFriendlyFirestoreErrorMessage,
 } from '../../../lib/firestoreError';
 import { LoggerService } from '../../../services/logger';
+import { CatalogService } from '../../../services/catalogService';
 import { uploadImageFile } from '../../../lib/imageUpload';
 import { toast } from 'sonner';
 
@@ -86,6 +87,7 @@ export const BannerManager = () => {
         list.sort((a, b) => (typeof a.order === 'number' ? a.order : 999) - (typeof b.order === 'number' ? b.order : 999));
         setBanners(list);
         setLoading(false);
+        CatalogService.syncBannersFromAdmin(list).catch(() => {});
       },
       (err) => {
         const info = buildFirestoreErrorInfo(err, OperationType.LIST, 'banners');
@@ -169,6 +171,8 @@ export const BannerManager = () => {
         });
         toast.success('Banner adicionado com sucesso');
       }
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      await CatalogService.notifyServerCatalogInvalidation(token).catch(() => {});
       setIsModalOpen(false);
     } catch (err: any) {
       console.error('Error saving banner:', err);
@@ -187,6 +191,8 @@ export const BannerManager = () => {
         imageUrl: uploadRes.imageUrl,
         updatedAt: serverTimestamp()
       });
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      await CatalogService.notifyServerCatalogInvalidation(token).catch(() => {});
       if (uploadRes.warning) {
         toast.warning(uploadRes.warning);
       }
@@ -210,6 +216,8 @@ export const BannerManager = () => {
         details: { bannerId: target.id },
         userEmail: auth.currentUser?.email,
       });
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      await CatalogService.notifyServerCatalogInvalidation(token).catch(() => {});
       setBannerToDelete(null);
       toast.success(`Banner "${target.title}" excluído com sucesso`);
     } catch (err: any) {

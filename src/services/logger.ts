@@ -28,6 +28,14 @@ export class LoggerService {
       console.warn(`[SystemAudit] [${log.category.toUpperCase()}] ${cleanMessage}`);
     }
 
+    // Avoid writing telemetry logs back to Firestore when offline or experiencing quota exhaustion
+    if (
+      (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+      /quota exceeded|free daily read units|resource-exhausted|resource_exhausted/i.test(cleanMessage)
+    ) {
+      return;
+    }
+
     try {
       // Enforce payload length constraint to protect Firestore against flood attacks
       const serializedDetails = cleanDetails ? JSON.stringify(cleanDetails).slice(0, 1024) : null;

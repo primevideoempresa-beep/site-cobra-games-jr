@@ -1,11 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { ChevronLeft, ChevronRight, Sparkles, Flame, LayoutGrid, ArrowRight, Play } from 'lucide-react';
 
-import { 
-  collection, 
-  onSnapshot 
-} from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { CatalogService, type PublicBannerItem } from '../services/catalogService';
 
 export interface BannerItem {
   id: string;
@@ -96,33 +92,39 @@ export const BannerCarousel: React.FC<BannerCarouselProps> = ({ onNavigateToCate
   }, []);
 
   useEffect(() => {
-    try {
-      const unsubscribe = onSnapshot(collection(db, 'banners'), (snapshot) => {
-        const bannerData = snapshot.docs
-          .map(doc => ({
-            id: doc.id,
-            ...doc.data()
-          }) as BannerItem)
-          .filter(b => b.active !== false)
-          .sort((a, b) => {
-            const orderA = typeof a.order === 'number' ? a.order : 999;
-            const orderB = typeof b.order === 'number' ? b.order : 999;
-            if (orderA !== orderB) return orderA - orderB;
-            return String(a.title || '').localeCompare(String(b.title || ''));
-          });
+    let cancelled = false;
 
-        setBanners(bannerData);
-        setLoading(false);
-      }, (error) => {
-        console.warn("Using default banners (Firestore query info):", error);
-        setLoading(false);
-      });
+    const loadBanners = async (forceRefresh = false) => {
+      try {
+        const result = await CatalogService.getBannersCatalog({ forceRefresh });
+        if (cancelled) return;
+        if (result.items.length > 0) {
+          setBanners(result.items as BannerItem[]);
+        } else {
+          setBanners(DEFAULT_BANNERS);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.warn('Using default banners (catalog fallback):', err);
+          setBanners(DEFAULT_BANNERS);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
 
-      return () => unsubscribe();
-    } catch (err) {
-      console.warn("Could not attach banner listener, using defaults:", err);
-      setLoading(false);
-    }
+    loadBanners(false);
+
+    const unsubscribeSync = CatalogService.subscribeUpdates('banners', () => {
+      loadBanners(false);
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribeSync();
+    };
   }, []);
 
   const totalBanners = banners.length;

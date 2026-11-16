@@ -7,7 +7,7 @@ import {
   browserSessionPersistence,
   inMemoryPersistence
 } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import { getFirestore } from 'firebase/firestore';
 import { isSupported, getMessaging, getToken, onMessage } from 'firebase/messaging';
 import { getStorage } from 'firebase/storage';
 
@@ -20,15 +20,6 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 
 // Initialize Firebase Storage safely with configured storageBucket
 export const storage = getStorage(app);
-
-// Non-blocking connection validation at boot
-if (typeof window !== 'undefined') {
-  getDocFromServer(doc(db, 'test', 'connection')).catch((err) => {
-    if (err instanceof Error && err.message.includes('the client is offline')) {
-      console.error('[Firebase] Cliente offline: verifique a configuração do Firebase.');
-    }
-  });
-}
 
 // Initialize Auth with deterministic persistence chain (local -> session -> memory)
 export const auth = getAuth(app);

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'url';
 import { initializeApp, getApps, App, cert, ServiceAccount } from 'firebase-admin/app';
 import { getStorage } from 'firebase-admin/storage';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, FieldPath } from 'firebase-admin/firestore';
 import {
   inspectGameZip,
   publishGameZip,
@@ -533,6 +533,228 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+// Shared server-side public catalog cache (dramatically reduces Firestore reads across concurrent visitors)
+const SERVER_CATALOG_TTL_MS = Math.max(
+  60_000,
+  Number(process.env.PUBLIC_CATALOG_CACHE_TTL_MS) || 10 * 60 * 1000
+);
+const SERVER_CATALOG_GAMES_LIMIT = 100;
+const SERVER_CATALOG_BANNERS_LIMIT = 30;
+
+interface ServerPublicCatalogSnapshot {
+  games: Array<Record<string, any>>;
+  banners: Array<Record<string, any>>;
+  hasMore: boolean;
+  lastCursorId: string | null;
+  cachedAt: number;
+}
+
+const serverCatalogState: {
+  snapshot: ServerPublicCatalogSnapshot | null;
+  inFlight: Promise<ServerPublicCatalogSnapshot | null> | null;
+  adminUnavailable: boolean;
+  lastQuotaBlockedAt: number;
+} = {
+  snapshot: null,
+  inFlight: null,
+  adminUnavailable: false,
+  lastQuotaBlockedAt: 0,
+};
+
+function invalidateServerCatalogCache() {
+  serverCatalogState.snapshot = null;
+  serverCatalogState.lastQuotaBlockedAt = 0;
+}
+
+function isQuotaExceededError(err: any): boolean {
+  const code = String(err?.code || '').toLowerCase();
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    code === '8' ||
+    code === 'resource-exhausted' ||
+    code === 'resource_exhausted' ||
+    msg.includes('quota') ||
+    msg.includes('resource_exhausted') ||
+    msg.includes('free daily read units')
+  );
+}
+
+function projectPublicGame(id: string, data: Record<string, any>) {
+  return {
+    id,
+    title: String(data.title || 'Jogo sem título'),
+    stats: String(data.stats || ''),
+    description: typeof data.description === 'string' ? data.description : undefined,
+    category: String(data.category || 'Geral'),
+    image: typeof data.image === 'string' ? data.image : undefined,
+    icon: typeof data.icon === 'string' ? data.icon : undefined,
+    isFeatured: Boolean(data.isFeatured),
+    isUnderMaintenance: Boolean(data.isUnderMaintenance),
+    maintenanceMessage:
+      typeof data.maintenanceMessage === 'string' ? data.maintenanceMessage : undefined,
+    playStoreUrl: typeof data.playStoreUrl === 'string' ? data.playStoreUrl : undefined,
+    appStoreUrl: typeof data.appStoreUrl === 'string' ? data.appStoreUrl : undefined,
+    iframeUrl: typeof data.iframeUrl === 'string' ? data.iframeUrl : undefined,
+    displayMode: typeof data.displayMode === 'string' ? data.displayMode : undefined,
+    version: typeof data.version === 'string' ? data.version : undefined,
+    order: typeof data.order === 'number' && Number.isFinite(data.order) ? data.order : undefined,
+    active: data.active !== false,
+  };
+}
+
+function projectPublicBanner(id: string, data: Record<string, any>) {
+  return {
+    id,
+    badge: String(data.badge || ''),
+    badgeColor: String(data.badgeColor || 'blue'),
+    badgeIcon:
+      data.badgeIcon === 'flame' || data.badgeIcon === 'grid' || data.badgeIcon === 'sparkles'
+        ? data.badgeIcon
+        : 'sparkles',
+    title: String(data.title || ''),
+    highlight: String(data.highlight || ''),
+    description: String(data.description || ''),
+    imageUrl: String(data.imageUrl || ''),
+    targetId: String(data.targetId || 'jogos'),
+    ctaText: String(data.ctaText || 'Ver Jogo'),
+    category: String(data.category || 'Todos'),
+    active: data.active !== false,
+    order: typeof data.order === 'number' && Number.isFinite(data.order) ? data.order : undefined,
+  };
+}
+
+app.get('/api/public/catalog', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (serverCatalogState.adminUnavailable) {
+    return res.status(200).json({ available: false, reason: 'no_admin_credentials' });
+  }
+
+  const now = Date.now();
+  const cached = serverCatalogState.snapshot;
+  if (cached && now - cached.cachedAt < SERVER_CATALOG_TTL_MS) {
+    return res.status(200).json({
+      available: true,
+      games: cached.games,
+      banners: cached.banners,
+      hasMore: cached.hasMore,
+      lastCursorId: cached.lastCursorId,
+      cachedAt: cached.cachedAt,
+      stale: false,
+    });
+  }
+
+  // Avoid hammering Firestore repeatedly right after a quota error if we have stale cache
+  if (
+    cached &&
+    serverCatalogState.lastQuotaBlockedAt > 0 &&
+    now - serverCatalogState.lastQuotaBlockedAt < 60_000
+  ) {
+    return res.status(200).json({
+      available: true,
+      games: cached.games,
+      banners: cached.banners,
+      hasMore: cached.hasMore,
+      lastCursorId: cached.lastCursorId,
+      cachedAt: cached.cachedAt,
+      stale: true,
+    });
+  }
+
+  if (!serverCatalogState.inFlight) {
+    serverCatalogState.inFlight = (async (): Promise<ServerPublicCatalogSnapshot | null> => {
+      const [gamesSnap, bannersSnap] = await Promise.all([
+        db
+          .collection('games')
+          .orderBy(FieldPath.documentId())
+          .limit(SERVER_CATALOG_GAMES_LIMIT + 1)
+          .get(),
+        db
+          .collection('banners')
+          .orderBy(FieldPath.documentId())
+          .limit(SERVER_CATALOG_BANNERS_LIMIT)
+          .get(),
+      ]);
+
+      const hasMore = gamesSnap.docs.length > SERVER_CATALOG_GAMES_LIMIT;
+      const pageGameDocs = hasMore
+        ? gamesSnap.docs.slice(0, SERVER_CATALOG_GAMES_LIMIT)
+        : gamesSnap.docs;
+      const lastCursorId =
+        pageGameDocs.length > 0 ? pageGameDocs[pageGameDocs.length - 1].id : null;
+
+      const games = pageGameDocs
+        .map((d) => projectPublicGame(d.id, d.data() || {}))
+        .filter((g) => g.active !== false);
+
+      const banners = bannersSnap.docs
+        .map((d) => projectPublicBanner(d.id, d.data() || {}))
+        .filter((b) => b.active !== false);
+
+      const snapshot: ServerPublicCatalogSnapshot = {
+        games,
+        banners,
+        hasMore,
+        lastCursorId,
+        cachedAt: Date.now(),
+      };
+      serverCatalogState.snapshot = snapshot;
+      serverCatalogState.lastQuotaBlockedAt = 0;
+      return snapshot;
+    })();
+  }
+
+  try {
+    const fresh = await serverCatalogState.inFlight;
+    if (!fresh) {
+      return res.status(200).json({ available: false, reason: 'unavailable' });
+    }
+    return res.status(200).json({
+      available: true,
+      games: fresh.games,
+      banners: fresh.banners,
+      hasMore: fresh.hasMore,
+      lastCursorId: fresh.lastCursorId,
+      cachedAt: fresh.cachedAt,
+      stale: false,
+    });
+  } catch (err: any) {
+    if (isMissingAdminCredentialsError(err)) {
+      serverCatalogState.adminUnavailable = true;
+      return res.status(200).json({ available: false, reason: 'no_admin_credentials' });
+    }
+
+    const quotaExceeded = isQuotaExceededError(err);
+    if (quotaExceeded) {
+      serverCatalogState.lastQuotaBlockedAt = Date.now();
+    }
+
+    if (cached) {
+      return res.status(200).json({
+        available: true,
+        games: cached.games,
+        banners: cached.banners,
+        hasMore: cached.hasMore,
+        lastCursorId: cached.lastCursorId,
+        cachedAt: cached.cachedAt,
+        stale: true,
+      });
+    }
+
+    return res.status(200).json({
+      available: false,
+      reason: quotaExceeded ? 'quota_exceeded' : 'firestore_unavailable',
+    });
+  } finally {
+    serverCatalogState.inFlight = null;
+  }
+});
+
+app.post('/api/public/catalog/invalidate', verifyAdmin, (_req, res) => {
+  invalidateServerCatalogCache();
+  return res.status(200).json({ success: true, invalidatedAt: Date.now() });
+});
+
 async function restoreRemoteStorageZip(context: {
   slug: string;
   publishId: string;
@@ -660,6 +882,7 @@ app.post('/api/games/upload', verifyAdmin, upload.single('zip'), async (req, res
     });
 
     compiledZipPath = result.compiledZipPath;
+    invalidateServerCatalogCache();
 
     const storageWarning = storageUploaded
       ? undefined
@@ -870,6 +1093,7 @@ app.post('/api/games/:slug/restore', verifyAdmin, async (req, res) => {
       publishId,
       onRestoreRemote: restoreRemoteStorageZip,
     });
+    invalidateServerCatalogCache();
     return res.json({
       success: true,
       slug,
@@ -970,6 +1194,8 @@ async function handleDeletePublishedGame(req: express.Request, res: express.Resp
         removedRemote,
       };
     });
+
+    invalidateServerCatalogCache();
 
     return res.json({
       success: true,

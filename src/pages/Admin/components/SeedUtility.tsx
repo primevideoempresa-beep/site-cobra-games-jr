@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Database, Download, CheckCircle2, AlertCircle, Loader2, AlertTriangle } from 'lucide-react';
 import { collection, addDoc, doc, setDoc, getDocs, query, limit, serverTimestamp } from 'firebase/firestore';
-import { db } from '../../../lib/firebase';
+import { db, auth } from '../../../lib/firebase';
+import { CatalogService } from '../../../services/catalogService';
 import { otherGames } from '../../../data';
 import { toast } from 'sonner';
 
@@ -107,6 +108,10 @@ export const SeedUtility = () => {
           updatedAt: serverTimestamp()
         }, { merge: true });
       }
+
+      await CatalogService.invalidateAllCaches().catch(() => {});
+      const token = await auth.currentUser?.getIdToken().catch(() => null);
+      await CatalogService.notifyServerCatalogInvalidation(token).catch(() => {});
 
       setResults({ success: true, message: `${gamesCount} jogos e ${defaultBanners.length} banners importados com sucesso!` });
       toast.success('Migração concluída!');

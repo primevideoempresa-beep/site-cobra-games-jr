@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Sidebar } from '../../components/Admin/Sidebar';
@@ -20,13 +20,15 @@ import {
   collection, 
   query, 
   where, 
-  getDocs, 
+  getCountFromServer,
   orderBy, 
   onSnapshot,
   Timestamp,
   limit
 } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { isFirestoreQuotaError } from '../../lib/firestoreError';
+import { CatalogService } from '../../services/catalogService';
 import { subDays, format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast, Toaster } from 'sonner';
@@ -236,34 +238,48 @@ export const AdminPage = () => {
     }
   }, [gamesCatalog]);
 
+  const getGameNameRef = useRef(getGameName);
+  useEffect(() => {
+    getGameNameRef.current = getGameName;
+  }, [getGameName]);
+
   useEffect(() => {
     if (!isAdmin) return;
+    let quotaToastShown = false;
+    const handleQuotaWarning = (err: any, fallbackToast?: string) => {
+      if (isFirestoreQuotaError(err)) {
+        if (!quotaToastShown) {
+          quotaToastShown = true;
+          toast.warning('Limite diário de leituras do Firestore atingido. Alguns dados em tempo real serão retomados após a renovação da cota.');
+        }
+        return true;
+      }
+      if (fallbackToast) toast.error(fallbackToast);
+      return false;
+    };
 
-    // Fetch historical aggregate event metrics
+    // Fetch historical aggregate event & visitor counts via server-side aggregation (minimal reads)
     const fetchStats = async () => {
       try {
-        const [eventsSnap, viewsSnap] = await Promise.all([
-          getDocs(collection(db, 'events')),
-          getDocs(query(collection(db, 'events'), where('type', '==', 'page_view'))),
+        const [viewsCountSnap, last7CountSnap, last30CountSnap, visitorsCountSnap] = await Promise.all([
+          getCountFromServer(query(collection(db, 'events'), where('type', '==', 'page_view'))),
+          getCountFromServer(query(collection(db, 'events'), where('timestamp', '>=', Timestamp.fromDate(subDays(new Date(), 7))))),
+          getCountFromServer(query(collection(db, 'events'), where('timestamp', '>=', Timestamp.fromDate(subDays(new Date(), 30))))),
+          getCountFromServer(collection(db, 'visitors')),
         ]);
-        
-        const last7Days = eventsSnap.docs.filter(d => {
-          const ts = d.data().timestamp as Timestamp;
-          return ts?.toDate && ts.toDate() > subDays(new Date(), 7);
-        }).length;
-
-        const last30Days = eventsSnap.docs.filter(d => {
-          const ts = d.data().timestamp as Timestamp;
-          return ts?.toDate && ts.toDate() > subDays(new Date(), 30);
-        }).length;
 
         setStats(prev => ({
           ...prev,
-          totalViews: viewsSnap.size,
-          last7Days,
-          last30Days
+          totalViews: viewsCountSnap.data().count,
+          last7Days: last7CountSnap.data().count,
+          last30Days: last30CountSnap.data().count,
+          totalVisitors: visitorsCountSnap.data().count,
         }));
       } catch (err: any) {
+        if (isFirestoreQuotaError(err)) {
+          handleQuotaWarning(err);
+          return;
+        }
         console.error('Error fetching dashboard stats:', err);
         await LoggerService.logError('Erro ao carregar estatísticas do painel', { 
           message: err.message, 
@@ -274,12 +290,18 @@ export const AdminPage = () => {
 
     fetchStats();
 
-    // Real-time visitors listener
-    const unsubVisitors = onSnapshot(collection(db, 'visitors'), (snap) => {
+    // Real-time visitors listener (bounded to 100 most recent visitors)
+    const qVisitors = query(
+      collection(db, 'visitors'),
+      orderBy('lastVisit', 'desc'),
+      limit(100)
+    );
+    const unsubVisitors = onSnapshot(qVisitors, (snap) => {
       setVisitorsList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-      setStats(prev => ({ ...prev, totalVisitors: snap.size }));
+      setStats(prev => ({ ...prev, totalVisitors: Math.max(prev.totalVisitors, snap.size) }));
     }, (err) => {
       console.error('[Admin] Erro ao monitorar visitantes:', err);
+      handleQuotaWarning(err);
     });
 
     // Real-time active users
@@ -293,7 +315,7 @@ export const AdminPage = () => {
       setStats(prev => ({ ...prev, activeNow: snap.size }));
     }, (err) => {
       console.error('[Admin] [ERROR] Erro ao monitorar usuários ativos:', err);
-      toast.error('Erro ao sincronizar usuários online.');
+      handleQuotaWarning(err, 'Erro ao sincronizar usuários online.');
     });
 
     // Real-time game stats listener
@@ -301,7 +323,7 @@ export const AdminPage = () => {
       setGameStats(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => {
       console.error('[Admin] [ERROR] Erro ao monitorar estatísticas de jogos:', err);
-      toast.error('Erro ao sincronizar dados de performance.');
+      handleQuotaWarning(err, 'Erro ao sincronizar dados de performance.');
     });
 
     // Real-time recent events listener (50 most recent events)
@@ -314,7 +336,7 @@ export const AdminPage = () => {
       setRecentEvents(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => {
       console.error('[Admin] [ERROR] Erro ao monitorar feed de eventos:', err);
-      toast.error('Erro ao sincronizar feed de atividades.');
+      handleQuotaWarning(err, 'Erro ao sincronizar feed de atividades.');
     });
 
     // Real-time chart data (last 24h)
@@ -338,7 +360,7 @@ export const AdminPage = () => {
           if (change.type === "added") {
             const data = change.doc.data();
             if (data.type === 'game_open') {
-              toast.success(`Novo Jogador: ${getGameName(data.gameId)} foi aberto agora!`, {
+              toast.success(`Novo Jogador: ${getGameNameRef.current(data.gameId)} foi aberto agora!`, {
                 description: 'Atividade real detectada no site.',
                 icon: <Gamepad2 className="w-5 h-5 text-emerald-500" />,
                 duration: 5000,
@@ -363,14 +385,18 @@ export const AdminPage = () => {
       setStats(prev => ({ ...prev, last24h: snap.size }));
     }, (err) => {
       console.error('[Admin] [ERROR] Erro ao monitorar dados do gráfico:', err);
+      handleQuotaWarning(err);
     });
 
-    // Real-time games catalog listener (maintenance alert + live totalGames counter)
+    // Real-time games catalog listener (maintenance alert + live totalGames counter + shared cache sync)
     const unsubGames = onSnapshot(collection(db, 'games'), (snap) => {
-      setGamesCatalog(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      setGamesCatalog(list);
       setStats(prev => ({ ...prev, totalGames: snap.size }));
+      CatalogService.syncGamesFromAdmin(list).catch(() => {});
     }, (err) => {
       console.warn('[Admin] Erro ao monitorar catálogo de jogos:', err);
+      handleQuotaWarning(err);
     });
 
     // Real-time administrative audit logs
@@ -383,6 +409,7 @@ export const AdminPage = () => {
       setSystemLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => {
       console.warn('[Admin] Erro ao monitorar logs administrativos:', err);
+      handleQuotaWarning(err);
     });
 
     // Real-time authorized admins list
@@ -390,6 +417,7 @@ export const AdminPage = () => {
       setAdminRecords(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => {
       console.warn('[Admin] Erro ao monitorar administradores autorizados:', err);
+      handleQuotaWarning(err);
     });
 
     // Real-time contact messages list
@@ -402,6 +430,7 @@ export const AdminPage = () => {
       setContactMessages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => {
       console.warn('[Admin] Erro ao monitorar mensagens de contato:', err);
+      handleQuotaWarning(err);
     });
 
     return () => {
@@ -415,7 +444,7 @@ export const AdminPage = () => {
       unsubAdmins();
       unsubMessages();
     };
-  }, [isAdmin, getGameName]);
+  }, [isAdmin]);
 
   const sortedVisitors = useMemo(() => {
     return [...visitorsList].sort((a, b) => (b.lastVisit?.seconds || 0) - (a.lastVisit?.seconds || 0));
@@ -614,7 +643,7 @@ export const AdminPage = () => {
             </div>
           )}
 
-          {activeTab === 'manage_games' && <GameManager />}
+          {activeTab === 'manage_games' && <GameManager sharedGames={gamesCatalog} />}
           {activeTab === 'manage_banners' && <BannerManager />}
 
           {activeTab === 'game_stats' && (

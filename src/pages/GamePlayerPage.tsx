@@ -13,11 +13,10 @@ import {
   Check,
   ChevronDown,
 } from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
 import { resolveGameIframeUrl, isGameUrlPendingPublisher } from '../lib/publisherApi';
 import { AnalyticsService } from '../services/analytics';
-import { otherGames, type GameDisplayMode } from '../data';
+import { CatalogService } from '../services/catalogService';
+import { type GameDisplayMode } from '../data';
 import {
   GameStageViewport,
   GAME_DISPLAY_PRESETS,
@@ -65,6 +64,7 @@ export const GamePlayerPage: React.FC = () => {
   const [loadingProgress, setLoadingProgress] = useState(0);
   const [isGameReady, setIsGameReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [displayMode, setDisplayMode] = useState<GameDisplayMode>('auto');
   const [isDisplayMenuOpen, setIsDisplayMenuOpen] = useState(false);
   const [viewportHint, setViewportHint] = useState<GameViewportHint | null>(null);
@@ -252,6 +252,7 @@ export const GamePlayerPage: React.FC = () => {
       setLoading(true);
       setIsFullscreen(false);
       setLoadError(null);
+      setFetchError(null);
       setLoadingProgress(0);
       setIsGameReady(false);
       setViewportHint(null);
@@ -268,37 +269,20 @@ export const GamePlayerPage: React.FC = () => {
       };
 
       try {
-        const gameDoc = await getDoc(doc(db, 'games', gameId));
+        const result = await CatalogService.getGameById(gameId);
         if (cancelled) return;
-        if (gameDoc.exists()) {
-          const gameData = { id: gameDoc.id, ...gameDoc.data() } as any;
-          if (gameData.active === false) {
-            navigate('/');
-            return;
-          }
-          if (!gameData.iframeUrl && (gameData.title?.toLowerCase().includes('cobra') || gameId === 'cobra-pro-max')) {
-            gameData.iframeUrl = '/cobra-pro-max.html';
-          }
-          applyGameData(gameData);
+        if (result.game) {
+          applyGameData(result.game);
           AnalyticsService.trackGameOpen(gameId);
+        } else if (result.errorMessage) {
+          setFetchError(result.errorMessage);
         } else {
-          const localGame = otherGames.find((g) => g.id === gameId);
-          if (localGame) {
-            applyGameData(localGame);
-            AnalyticsService.trackGameOpen(gameId);
-          } else {
-            navigate('/');
-          }
+          navigate('/');
         }
       } catch (err) {
         if (cancelled) return;
         console.error('Error fetching game:', err);
-        const localGame = otherGames.find((g) => g.id === gameId);
-        if (localGame) {
-          applyGameData(localGame);
-        } else {
-          navigate('/');
-        }
+        setFetchError('Não foi possível carregar este jogo no momento. Tente novamente em instantes.');
       } finally {
         if (!cancelled) {
           setLoading(false);
@@ -324,6 +308,34 @@ export const GamePlayerPage: React.FC = () => {
         <div className="text-center">
           <p className="text-white font-black uppercase tracking-[0.2em] text-sm mb-1">Cobra Games Jr</p>
           <p className="text-slate-500 font-bold text-[10px] uppercase">Inicializando Sistemas...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (fetchError && !game) {
+    return (
+      <div className="min-h-dvh bg-slate-950 text-white flex items-center justify-center p-6 text-center">
+        <div className="max-w-md w-full bg-slate-900 border border-white/10 rounded-[2rem] p-8 space-y-5 shadow-2xl">
+          <Gamepad2 className="w-12 h-12 text-blue-400 mx-auto" />
+          <h2 className="text-xl font-black">Jogo temporariamente indisponível</h2>
+          <p className="text-slate-400 text-sm leading-relaxed">{fetchError}</p>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="flex-1 px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-bold transition-all cursor-pointer"
+            >
+              Tentar novamente
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="flex-1 px-6 py-3 bg-white/10 hover:bg-white/20 text-white rounded-xl text-sm font-bold transition-all cursor-pointer"
+            >
+              Voltar ao Catálogo
+            </button>
+          </div>
         </div>
       </div>
     );
