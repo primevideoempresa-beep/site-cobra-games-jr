@@ -20,6 +20,7 @@ import { TermsOfUseModal } from './components/TermsOfUseModal';
 import { collection, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from './lib/firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { GameShareButtons } from './components/GameShareButtons';
 import { otherGames } from './data';
 
 // Global error listener to capture non-React fatal errors with sensitive data sanitization
@@ -433,6 +434,7 @@ const OtherGames: React.FC<OtherGamesProps> = ({
                     <span>App Store</span>
                   </a>
                 </div>
+                <GameShareButtons game={game} />
               </div>
             </div>
           ))
