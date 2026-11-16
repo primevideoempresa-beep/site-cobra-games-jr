@@ -1,3 +1,14 @@
+export type GameDisplayMode =
+  | 'auto'
+  | '16:9'
+  | '16:10'
+  | '4:3'
+  | '3:2'
+  | '9:16'
+  | 'desktop-1280x720'
+  | 'desktop-1024x768'
+  | 'expand';
+
 export interface GameData {
   id: string;
   title: string;
@@ -11,6 +22,7 @@ export interface GameData {
   playStoreUrl?: string;
   appStoreUrl?: string;
   iframeUrl?: string;
+  displayMode?: GameDisplayMode;
 }
 
 export const otherGames: GameData[] = [

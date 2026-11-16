@@ -46,6 +46,8 @@ import {
 import { toast } from 'sonner';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import type { GameDisplayMode } from '../../../data';
+import { GAME_DISPLAY_PRESETS } from '../../../components/GameStageViewport';
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -269,6 +271,7 @@ interface Game {
   playStoreUrl?: string;
   appStoreUrl?: string;
   iframeUrl?: string;
+  displayMode?: GameDisplayMode;
   version?: string;
   order?: number;
 }
@@ -298,6 +301,7 @@ export const GameManager = () => {
     playStoreUrl: '',
     appStoreUrl: '',
     iframeUrl: '',
+    displayMode: 'auto',
     version: '1.0.0',
     order: 0
   });
@@ -359,6 +363,7 @@ export const GameManager = () => {
         playStoreUrl: '',
         appStoreUrl: '',
         iframeUrl: '',
+        displayMode: 'auto',
         version: '1.0.0',
         order: games.length
       });
@@ -1114,6 +1119,21 @@ export const GameManager = () => {
                 <div className="space-y-2 md:col-span-2">
                   <label className="text-[10px] uppercase font-black text-zinc-500 tracking-widest px-1">Link do Iframe (Entry Point)</label>
                   <input value={formData.iframeUrl} onChange={(e) => setFormData({ ...formData, iframeUrl: e.target.value })} className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-4 py-3 text-white font-mono text-xs" placeholder="/games/meu-jogo/index.html" />
+                </div>
+
+                <div className="space-y-2 md:col-span-2">
+                  <label className="text-[10px] uppercase font-black text-zinc-500 tracking-widest px-1">Proporção e Enquadramento na Tela</label>
+                  <select
+                    value={formData.displayMode || 'auto'}
+                    onChange={(e) => setFormData({ ...formData, displayMode: e.target.value as GameDisplayMode })}
+                    className="w-full bg-zinc-800 border border-zinc-700 rounded-2xl px-4 py-3 text-white text-xs focus:outline-none focus:border-orange-500/50"
+                  >
+                    {GAME_DISPLAY_PRESETS.map((preset) => (
+                      <option key={preset.value} value={preset.value}>
+                        {preset.label} — {preset.description}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="space-y-2 md:col-span-2">

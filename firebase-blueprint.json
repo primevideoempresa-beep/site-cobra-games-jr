@@ -113,6 +113,7 @@
         "playStoreUrl": { "type": "string", "maxLength": 500 },
         "appStoreUrl": { "type": "string", "maxLength": 500 },
         "iframeUrl": { "type": "string", "maxLength": 1000 },
+        "displayMode": { "type": "string", "maxLength": 40 },
         "version": { "type": "string", "maxLength": 40 },
         "order": { "type": "integer" },
         "isUnderMaintenance": { "type": "boolean" },

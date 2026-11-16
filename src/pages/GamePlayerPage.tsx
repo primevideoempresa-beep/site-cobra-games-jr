@@ -1,24 +1,59 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { 
-  ArrowLeft, 
-  Maximize2, 
-  Minimize2, 
-  RotateCcw, 
-  Gamepad2, 
-  ExternalLink,
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  Gamepad2,
   Download,
-  Trophy,
   Share2,
   Wrench,
-  AlertTriangle
+  Monitor,
+  Check,
+  ChevronDown,
 } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { resolveGameIframeUrl, isGameUrlPendingPublisher } from '../lib/publisherApi';
 import { AnalyticsService } from '../services/analytics';
-import { otherGames } from '../data';
+import { otherGames, type GameDisplayMode } from '../data';
+import {
+  GameStageViewport,
+  GAME_DISPLAY_PRESETS,
+  type GameViewportHint,
+} from '../components/GameStageViewport';
 import { toast } from 'sonner';
+
+const VALID_DISPLAY_MODES = new Set<GameDisplayMode>(
+  GAME_DISPLAY_PRESETS.map((p) => p.value)
+);
+
+function getStoredDisplayMode(gameId?: string): GameDisplayMode | null {
+  if (!gameId || typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(`cg_display_mode_${gameId}`);
+    if (raw && VALID_DISPLAY_MODES.has(raw as GameDisplayMode)) {
+      return raw as GameDisplayMode;
+    }
+  } catch {
+    // Ignore restricted storage access
+  }
+  return null;
+}
+
+function saveStoredDisplayMode(gameId: string | undefined, mode: GameDisplayMode): void {
+  if (!gameId || typeof window === 'undefined') return;
+  try {
+    if (mode === 'auto') {
+      window.localStorage.removeItem(`cg_display_mode_${gameId}`);
+    } else {
+      window.localStorage.setItem(`cg_display_mode_${gameId}`, mode);
+    }
+  } catch {
+    // Ignore restricted storage access
+  }
+}
 
 export const GamePlayerPage: React.FC = () => {
   const { gameId } = useParams<{ gameId: string }>();
@@ -30,7 +65,13 @@ export const GamePlayerPage: React.FC = () => {
   const [loadingProgress, setLoadingProgress] = useState(0);
   const [isGameReady, setIsGameReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [displayMode, setDisplayMode] = useState<GameDisplayMode>('auto');
+  const [isDisplayMenuOpen, setIsDisplayMenuOpen] = useState(false);
+  const [viewportHint, setViewportHint] = useState<GameViewportHint | null>(null);
+
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const stageWrapperRef = useRef<HTMLDivElement>(null);
+  const displayMenuRef = useRef<HTMLDivElement>(null);
   const loadTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -38,6 +79,89 @@ export const GamePlayerPage: React.FC = () => {
       if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
     };
   }, []);
+
+  // Close display preset dropdown on outside click or Escape
+  useEffect(() => {
+    if (!isDisplayMenuOpen) return;
+
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node | null;
+      if (displayMenuRef.current && target && !displayMenuRef.current.contains(target)) {
+        setIsDisplayMenuOpen(false);
+      }
+    };
+
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsDisplayMenuOpen(false);
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [isDisplayMenuOpen]);
+
+  // Sync React fullscreen state with native browser Fullscreen API & Escape key
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      const fsEl =
+        document.fullscreenElement ||
+        (document as any).webkitFullscreenElement ||
+        null;
+      if (!fsEl) {
+        setIsFullscreen(false);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreen) {
+        setIsFullscreen(false);
+      }
+    };
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isFullscreen]);
+
+  const toggleFullscreen = useCallback(async () => {
+    if (!isFullscreen) {
+      setIsFullscreen(true);
+      const targetEl = stageWrapperRef.current as any;
+      if (targetEl) {
+        try {
+          if (typeof targetEl.requestFullscreen === 'function') {
+            await targetEl.requestFullscreen();
+          } else if (typeof targetEl.webkitRequestFullscreen === 'function') {
+            await targetEl.webkitRequestFullscreen();
+          }
+        } catch {
+          // CSS fullscreen fallback remains active automatically
+        }
+      }
+    } else {
+      setIsFullscreen(false);
+      const docAny = document as any;
+      try {
+        if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+          await document.exitFullscreen();
+        } else if (docAny.webkitFullscreenElement && typeof docAny.webkitExitFullscreen === 'function') {
+          await docAny.webkitExitFullscreen();
+        }
+      } catch {
+        // Ignore exit error
+      }
+    }
+  }, [isFullscreen]);
 
   // Heartbeat interval for session duration tracking
   useEffect(() => {
@@ -59,7 +183,7 @@ export const GamePlayerPage: React.FC = () => {
     const handleMessage = (event: MessageEvent) => {
       // Security: Only accept messages from our own iframe to prevent spoofing
       if (event.source !== iframeRef.current?.contentWindow) return;
-      
+
       if (typeof event.data !== 'object' || !event.data.type || !String(event.data.type).startsWith('CG_')) return;
 
       const { type, data } = event.data;
@@ -71,14 +195,26 @@ export const GamePlayerPage: React.FC = () => {
           AnalyticsService.trackGameStart(gameId!, data);
           break;
         case 'CG_LOAD_PROGRESS':
-          setLoadingProgress(Math.min(data.progress || 0, 99));
+          setLoadingProgress(Math.min(data?.progress || 0, 99));
+          break;
+        case 'CG_VIEWPORT':
+          if (data && typeof data === 'object') {
+            const w = Number(data.width);
+            const h = Number(data.height);
+            const ratio = Number(data.aspectRatio);
+            setViewportHint({
+              width: Number.isFinite(w) && w > 0 ? w : undefined,
+              height: Number.isFinite(h) && h > 0 ? h : undefined,
+              aspectRatio: Number.isFinite(ratio) && ratio > 0 ? ratio : undefined,
+            });
+          }
           break;
         case 'CG_GAME_OVER':
           AnalyticsService.trackGameFinish(gameId!, data);
           break;
         case 'CG_ERROR':
-          setLoadError(data.message || 'Erro no motor do jogo');
-          AnalyticsService.trackGameFailure(gameId!, data.message);
+          setLoadError(data?.message || 'Erro no motor do jogo');
+          AnalyticsService.trackGameFailure(gameId!, data?.message);
           break;
       }
     };
@@ -92,7 +228,7 @@ export const GamePlayerPage: React.FC = () => {
     if (loading || isGameReady || loadError) return;
 
     const timer = setInterval(() => {
-      setLoadingProgress(prev => {
+      setLoadingProgress((prev) => {
         if (prev >= 90) {
           clearInterval(timer);
           return 90;
@@ -108,7 +244,7 @@ export const GamePlayerPage: React.FC = () => {
     let cancelled = false;
     const fetchGame = async () => {
       if (!gameId) return;
-      
+
       if (loadTimeoutRef.current) {
         clearTimeout(loadTimeoutRef.current);
         loadTimeoutRef.current = null;
@@ -118,6 +254,18 @@ export const GamePlayerPage: React.FC = () => {
       setLoadError(null);
       setLoadingProgress(0);
       setIsGameReady(false);
+      setViewportHint(null);
+      setIsDisplayMenuOpen(false);
+
+      const applyGameData = (resolvedGame: any) => {
+        setGame(resolvedGame);
+        const storedMode = getStoredDisplayMode(gameId);
+        const catalogMode =
+          resolvedGame?.displayMode && VALID_DISPLAY_MODES.has(resolvedGame.displayMode)
+            ? (resolvedGame.displayMode as GameDisplayMode)
+            : null;
+        setDisplayMode(storedMode || catalogMode || 'auto');
+      };
 
       try {
         const gameDoc = await getDoc(doc(db, 'games', gameId));
@@ -131,12 +279,12 @@ export const GamePlayerPage: React.FC = () => {
           if (!gameData.iframeUrl && (gameData.title?.toLowerCase().includes('cobra') || gameId === 'cobra-pro-max')) {
             gameData.iframeUrl = '/cobra-pro-max.html';
           }
-          setGame(gameData);
+          applyGameData(gameData);
           AnalyticsService.trackGameOpen(gameId);
         } else {
-          const localGame = otherGames.find(g => g.id === gameId);
+          const localGame = otherGames.find((g) => g.id === gameId);
           if (localGame) {
-            setGame(localGame);
+            applyGameData(localGame);
             AnalyticsService.trackGameOpen(gameId);
           } else {
             navigate('/');
@@ -145,9 +293,9 @@ export const GamePlayerPage: React.FC = () => {
       } catch (err) {
         if (cancelled) return;
         console.error('Error fetching game:', err);
-        const localGame = otherGames.find(g => g.id === gameId);
+        const localGame = otherGames.find((g) => g.id === gameId);
         if (localGame) {
-          setGame(localGame);
+          applyGameData(localGame);
         } else {
           navigate('/');
         }
@@ -164,20 +312,22 @@ export const GamePlayerPage: React.FC = () => {
     };
   }, [gameId, navigate]);
 
-  if (loading) return (
-    <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center gap-6">
-      <div className="relative">
-        <div className="w-20 h-20 border-4 border-blue-600/20 rounded-3xl animate-[spin_3s_linear_infinite]" />
-        <div className="absolute inset-0 flex items-center justify-center">
-          <Gamepad2 className="w-8 h-8 text-blue-500 animate-pulse" />
+  if (loading) {
+    return (
+      <div className="min-h-dvh bg-slate-950 flex flex-col items-center justify-center gap-6">
+        <div className="relative">
+          <div className="w-20 h-20 border-4 border-blue-600/20 rounded-3xl animate-[spin_3s_linear_infinite]" />
+          <div className="absolute inset-0 flex items-center justify-center">
+            <Gamepad2 className="w-8 h-8 text-blue-500 animate-pulse" />
+          </div>
+        </div>
+        <div className="text-center">
+          <p className="text-white font-black uppercase tracking-[0.2em] text-sm mb-1">Cobra Games Jr</p>
+          <p className="text-slate-500 font-bold text-[10px] uppercase">Inicializando Sistemas...</p>
         </div>
       </div>
-      <div className="text-center">
-        <p className="text-white font-black uppercase tracking-[0.2em] text-sm mb-1">Cobra Games Jr</p>
-        <p className="text-slate-500 font-bold text-[10px] uppercase">Inicializando Sistemas...</p>
-      </div>
-    </div>
-  );
+    );
+  }
 
   if (!game) return null;
 
@@ -186,10 +336,17 @@ export const GamePlayerPage: React.FC = () => {
       clearTimeout(loadTimeoutRef.current);
       loadTimeoutRef.current = null;
     }
-    setIframeKey(prev => prev + 1);
+    setIframeKey((prev) => prev + 1);
     setIsGameReady(false);
     setLoadingProgress(0);
     setLoadError(null);
+    setViewportHint(null);
+  };
+
+  const handleChangeDisplayMode = (mode: GameDisplayMode) => {
+    setDisplayMode(mode);
+    saveStoredDisplayMode(gameId, mode);
+    setIsDisplayMenuOpen(false);
   };
 
   const handleShare = async () => {
@@ -214,186 +371,344 @@ export const GamePlayerPage: React.FC = () => {
     }
   };
 
+  const handleIframeLoad = () => {
+    if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
+    loadTimeoutRef.current = setTimeout(() => {
+      if (!loadError) {
+        setIsGameReady(true);
+        setLoadingProgress(100);
+        if (gameId) AnalyticsService.trackGameStart(gameId);
+      }
+    }, 1500);
+  };
+
+  const activePreset =
+    GAME_DISPLAY_PRESETS.find((p) => p.value === displayMode) || GAME_DISPLAY_PRESETS[0];
+
+  const hasPlayableIframe =
+    !game.isUnderMaintenance &&
+    !isGameUrlPendingPublisher(game.iframeUrl) &&
+    Boolean(game.iframeUrl);
+
+  const renderDisplayPresetMenu = (compact = false) => (
+    <div ref={displayMenuRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setIsDisplayMenuOpen((prev) => !prev)}
+        className={`flex items-center gap-1.5 rounded-lg border transition-all cursor-pointer ${
+          compact
+            ? 'px-2.5 py-1.5 text-xs bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'
+            : 'px-2.5 sm:px-3 py-2 text-xs font-semibold bg-white/5 border-white/10 text-slate-300 hover:text-white hover:bg-white/10'
+        }`}
+        title="Ajustar proporção e enquadramento do jogo"
+        aria-label="Ajustar tela do jogo"
+        aria-expanded={isDisplayMenuOpen}
+      >
+        <Monitor className="w-4 h-4 text-blue-400 shrink-0" />
+        <span className="hidden xs:inline">{activePreset.shortLabel}</span>
+        <ChevronDown className="w-3.5 h-3.5 opacity-70 shrink-0" />
+      </button>
+
+      {isDisplayMenuOpen && (
+        <div
+          className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] bg-slate-900/98 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl p-2 z-[70]"
+          role="menu"
+          aria-label="Opções de exibição do jogo"
+        >
+          <div className="px-2.5 py-1.5 mb-1 border-b border-white/5">
+            <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+              Ajuste de Tela & Proporção
+            </p>
+          </div>
+          <div className="max-h-[60vh] overflow-y-auto space-y-1">
+            {GAME_DISPLAY_PRESETS.map((preset) => {
+              const selected = preset.value === displayMode;
+              return (
+                <button
+                  key={preset.value}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  onClick={() => handleChangeDisplayMode(preset.value)}
+                  className={`w-full text-left px-3 py-2 rounded-xl flex items-start gap-2.5 transition-colors cursor-pointer ${
+                    selected
+                      ? 'bg-blue-600/20 text-white border border-blue-500/40'
+                      : 'hover:bg-white/5 text-slate-300 border border-transparent'
+                  }`}
+                >
+                  <div className="w-4 h-4 mt-0.5 shrink-0 flex items-center justify-center">
+                    {selected && <Check className="w-4 h-4 text-blue-400" />}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold leading-tight">{preset.label}</div>
+                    <div className="text-[10px] text-slate-400 leading-snug mt-0.5">
+                      {preset.description}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col overflow-hidden">
+    <div className="min-h-dvh bg-slate-950 text-white flex flex-col overflow-x-hidden overflow-y-auto">
       {/* Platform Toolbar */}
-      <header className="bg-slate-900/50 backdrop-blur-xl border-b border-white/5 px-4 py-3 flex items-center justify-between z-10 shrink-0">
-        <div className="flex items-center gap-4">
-          <button type="button" onClick={() => navigate('/')} aria-label="Voltar" className="p-2 hover:bg-white/5 rounded-full transition-colors text-slate-400 hover:text-white cursor-pointer">
-            <ArrowLeft className="w-6 h-6" />
+      <header className="h-14 sm:h-16 bg-slate-900/80 backdrop-blur-xl border-b border-white/5 px-3 sm:px-5 flex items-center justify-between gap-2 z-30 shrink-0 sticky top-0">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            aria-label="Voltar"
+            className="p-2 hover:bg-white/5 rounded-full transition-colors text-slate-400 hover:text-white cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5 sm:w-6 sm:h-6" />
           </button>
-          
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center overflow-hidden shrink-0 shadow-lg shadow-blue-600/20">
-              {game.image ? <img src={game.image} alt="" className="w-full h-full object-cover" /> : <Gamepad2 className="w-6 h-6" />}
+
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-600 flex items-center justify-center overflow-hidden shrink-0 shadow-lg shadow-blue-600/20">
+              {game.image ? (
+                <img src={game.image} alt="" className="w-full h-full object-cover" />
+              ) : (
+                <Gamepad2 className="w-5 h-5 sm:w-6 sm:h-6" />
+              )}
             </div>
-            <div className="hidden sm:block">
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="text-sm font-bold truncate max-w-[200px]">{game.title}</h1>
+                <h1 className="text-xs sm:text-sm font-bold truncate max-w-[140px] xs:max-w-[220px] sm:max-w-[320px]">
+                  {game.title}
+                </h1>
                 {game.isUnderMaintenance && (
-                  <span className="bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded text-[10px] font-black uppercase">Manutenção</span>
+                  <span className="bg-amber-500/20 text-amber-400 px-2 py-0.5 rounded text-[10px] font-black uppercase shrink-0">
+                    Manutenção
+                  </span>
                 )}
               </div>
-              <p className="text-[10px] text-slate-500 uppercase tracking-tighter">{game.category}</p>
+              <p className="text-[10px] text-slate-500 uppercase tracking-tighter truncate">
+                {game.category}
+              </p>
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {hasPlayableIframe && !isFullscreen && renderDisplayPresetMenu(false)}
+
           {!game.isUnderMaintenance && (
             <>
-              <button type="button" onClick={handleRestart} className="p-2 text-slate-400 hover:text-white hover:bg-white/5 rounded-lg transition-all cursor-pointer" title="Reiniciar" aria-label="Reiniciar jogo">
+              <button
+                type="button"
+                onClick={handleRestart}
+                className="p-2 text-slate-400 hover:text-white hover:bg-white/5 rounded-lg transition-all cursor-pointer"
+                title="Reiniciar"
+                aria-label="Reiniciar jogo"
+              >
                 <RotateCcw className="w-5 h-5" />
               </button>
-              <button type="button" onClick={() => setIsFullscreen(prev => !prev)} className="p-2 text-slate-400 hover:text-white hover:bg-white/5 rounded-lg transition-all hidden xs:flex cursor-pointer" title="Tela Cheia" aria-label={isFullscreen ? "Sair da tela cheia" : "Tela cheia"}>
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className="p-2 text-slate-400 hover:text-white hover:bg-white/5 rounded-lg transition-all flex items-center justify-center cursor-pointer"
+                title={isFullscreen ? 'Sair da Tela Cheia' : 'Tela Cheia'}
+                aria-label={isFullscreen ? 'Sair da tela cheia' : 'Tela cheia'}
+              >
                 <span key={isFullscreen ? 'min' : 'max'} className="inline-flex items-center justify-center">
                   {isFullscreen ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
                 </span>
               </button>
             </>
           )}
-          <button type="button" onClick={handleShare} className="p-2 text-slate-400 hover:text-white hover:bg-white/5 rounded-lg transition-all cursor-pointer" aria-label="Compartilhar jogo">
+
+          <button
+            type="button"
+            onClick={handleShare}
+            className="p-2 text-slate-400 hover:text-white hover:bg-white/5 rounded-lg transition-all cursor-pointer"
+            title="Compartilhar"
+            aria-label="Compartilhar jogo"
+          >
             <Share2 className="w-5 h-5" />
           </button>
         </div>
       </header>
 
-      {/* Viewport */}
-      <main className={`flex-1 relative flex flex-col ${isFullscreen ? 'fixed inset-0 z-50 bg-black' : ''}`}>
+      {/* Main Viewport */}
+      <main className="flex-1 flex flex-col w-full">
         {game.isUnderMaintenance ? (
-          <div className="flex-1 flex items-center justify-center p-6 bg-slate-950">
+          <div className="flex-1 min-h-[60dvh] flex items-center justify-center p-6 bg-slate-950">
             <div className="max-w-md w-full bg-slate-900 border border-amber-500/20 rounded-[2.5rem] p-10 text-center shadow-2xl">
               <div className="w-20 h-20 bg-amber-500/10 text-amber-500 rounded-3xl flex items-center justify-center mx-auto mb-6">
                 <Wrench className="w-10 h-10 animate-pulse" />
               </div>
-              <h2 className="text-xl font-black text-white mb-3 uppercase tracking-tight">Jogo em Manutenção</h2>
+              <h2 className="text-xl font-black text-white mb-3 uppercase tracking-tight">
+                Jogo em Manutenção
+              </h2>
               <p className="text-slate-400 text-sm leading-relaxed mb-8">
-                {game.maintenanceMessage || 'Estamos realizando melhorias técnicas. Voltaremos em breve!'}
+                {game.maintenanceMessage ||
+                  'Estamos realizando melhorias técnicas. Voltaremos em breve!'}
               </p>
-              <button type="button" onClick={() => navigate('/')} className="w-full bg-blue-600 hover:bg-blue-500 text-white py-4 rounded-2xl font-black text-sm transition-all active:scale-95 shadow-lg shadow-blue-600/20 cursor-pointer">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="w-full bg-blue-600 hover:bg-blue-500 text-white py-4 rounded-2xl font-black text-sm transition-all active:scale-95 shadow-lg shadow-blue-600/20 cursor-pointer"
+              >
                 <span>Explorar Coleção</span>
               </button>
             </div>
           </div>
         ) : isGameUrlPendingPublisher(game.iframeUrl) ? (
-          <div className="flex-1 flex items-center justify-center p-6 bg-slate-950 text-center">
+          <div className="flex-1 min-h-[60dvh] flex items-center justify-center p-6 bg-slate-950 text-center">
             <div className="max-w-md bg-slate-900 border border-blue-500/20 rounded-[2.5rem] p-8 sm:p-10 space-y-5 shadow-2xl">
               <Gamepad2 className="w-14 h-14 text-blue-400 mx-auto" />
-              <h2 className="text-xl font-black text-white uppercase tracking-tight">Servidor de Jogos Pendente</h2>
+              <h2 className="text-xl font-black text-white uppercase tracking-tight">
+                Servidor de Jogos Pendente
+              </h2>
               <p className="text-slate-400 text-sm leading-relaxed">
-                Este jogo foi publicado via pacote ZIP e aguarda a configuração da URL pública do servidor de jogos (<code className="text-blue-300 font-mono text-xs">VITE_PUBLISHER_API_URL</code>).
+                Este jogo foi publicado via pacote ZIP e aguarda a configuração da URL pública do servidor de jogos (
+                <code className="text-blue-300 font-mono text-xs">VITE_PUBLISHER_API_URL</code>).
               </p>
-              <button type="button" onClick={() => navigate('/')} className="w-full px-8 py-3.5 bg-blue-600 hover:bg-blue-500 text-white rounded-2xl text-sm font-black transition-all cursor-pointer">
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="w-full px-8 py-3.5 bg-blue-600 hover:bg-blue-500 text-white rounded-2xl text-sm font-black transition-all cursor-pointer"
+              >
                 <span>Explorar Outros Jogos</span>
               </button>
             </div>
           </div>
         ) : game.iframeUrl ? (
-          <div className={`flex-1 bg-black relative ${isFullscreen ? 'h-full' : 'min-h-[65vh] sm:min-h-[520px]'}`}>
-            {/* Professional Loading Layer */}
-            {!isGameReady && !loadError && (
-              <div className="absolute inset-0 z-20 bg-slate-950 flex flex-col items-center justify-center p-6">
-                <div className="max-w-sm w-full space-y-6">
-                  <div className="text-center space-y-2">
-                    <h3 className="text-lg font-bold text-white uppercase tracking-widest">Carregando Jogo</h3>
-                    <p className="text-slate-500 text-[10px] font-bold uppercase tracking-tighter">Preparando ativos e texturas...</p>
-                  </div>
-                  <div className="relative w-full h-1 bg-white/5 rounded-full overflow-hidden">
-                    <div className="absolute top-0 left-0 h-full bg-blue-500 transition-all duration-500 shadow-[0_0_10px_rgba(59,130,246,0.5)]" style={{ width: `${loadingProgress}%` }} />
-                  </div>
-                  <div className="flex justify-between text-[10px] font-black text-slate-700 uppercase">
-                    <span>{Math.round(loadingProgress)}%</span>
-                    <span>Ready to Play</span>
-                  </div>
+          <div
+            ref={stageWrapperRef}
+            className={
+              isFullscreen
+                ? 'fixed inset-0 z-50 bg-black flex flex-col w-screen h-dvh overflow-hidden'
+                : 'w-full bg-black shrink-0'
+            }
+          >
+            {isFullscreen && (
+              <div className="h-11 px-3 sm:px-4 bg-slate-950/95 border-b border-white/10 flex items-center justify-between gap-2 shrink-0 z-40">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Gamepad2 className="w-4 h-4 text-blue-400 shrink-0" />
+                  <span className="text-xs font-bold text-white truncate">{game.title}</span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {renderDisplayPresetMenu(true)}
+                  <button
+                    type="button"
+                    onClick={handleRestart}
+                    className="p-1.5 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-all cursor-pointer"
+                    title="Reiniciar"
+                    aria-label="Reiniciar jogo"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleFullscreen}
+                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all cursor-pointer"
+                    aria-label="Sair da tela cheia"
+                  >
+                    <Minimize2 className="w-3.5 h-3.5" />
+                    <span className="hidden xs:inline">Sair</span>
+                  </button>
                 </div>
               </div>
             )}
 
-            {/* Error Layer */}
-            {loadError && (
-              <div className="absolute inset-0 z-30 bg-slate-950 flex flex-col items-center justify-center p-6">
-                <div className="max-w-xs w-full text-center space-y-6">
-                  <AlertTriangle className="w-12 h-12 text-red-500 mx-auto" />
-                  <h3 className="text-lg font-bold">Falha no Carregamento</h3>
-                  <button type="button" onClick={handleRestart} className="w-full bg-white text-black py-4 rounded-2xl font-bold text-sm cursor-pointer"><span>Tentar Novamente</span></button>
-                </div>
-              </div>
-            )}
-
-            <iframe
-              key={`${gameId || 'game'}-${iframeKey}`}
-              ref={iframeRef}
+            <GameStageViewport
+              iframeRef={iframeRef}
+              iframeKey={`${gameId || 'game'}-${iframeKey}`}
               src={resolveGameIframeUrl(game.iframeUrl)}
               title={game.title}
-              className={`w-full h-full border-0 transition-opacity duration-1000 ${isFullscreen ? 'min-h-screen' : 'min-h-[65vh] sm:min-h-[520px]'} ${isGameReady ? 'opacity-100' : 'opacity-0'}`}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-pointer-lock"
-              allowFullScreen
-              onLoad={() => {
-                if (loadTimeoutRef.current) clearTimeout(loadTimeoutRef.current);
-                loadTimeoutRef.current = setTimeout(() => {
-                  if (!loadError) {
-                    setIsGameReady(true);
-                    setLoadingProgress(100);
-                    if (gameId) AnalyticsService.trackGameStart(gameId);
-                  }
-                }, 1500);
-              }}
+              displayMode={displayMode}
+              viewportHint={viewportHint}
+              isFullscreen={isFullscreen}
+              isGameReady={isGameReady}
+              loadingProgress={loadingProgress}
+              loadError={loadError}
+              onIframeLoad={handleIframeLoad}
+              onRestart={handleRestart}
             />
           </div>
         ) : (
-          <div className="flex-1 flex items-center justify-center p-6 bg-slate-950 text-center">
-             <div className="max-w-md space-y-6">
-                <Gamepad2 className="w-16 h-16 text-slate-800 mx-auto" />
-                <h2 className="text-2xl font-black">Aguardando Lançamento Web</h2>
-                <p className="text-slate-500 text-sm">Este título está otimizado para dispositivos móveis nativos no momento.</p>
-                <button type="button" onClick={() => navigate('/')} className="px-8 py-3 bg-white/5 hover:bg-white/10 rounded-xl text-sm font-bold border border-white/5 transition-all cursor-pointer"><span>Ver outros jogos</span></button>
-             </div>
+          <div className="flex-1 min-h-[60dvh] flex items-center justify-center p-6 bg-slate-950 text-center">
+            <div className="max-w-md space-y-6">
+              <Gamepad2 className="w-16 h-16 text-slate-800 mx-auto" />
+              <h2 className="text-2xl font-black">Aguardando Lançamento Web</h2>
+              <p className="text-slate-500 text-sm">
+                Este título está otimizado para dispositivos móveis nativos no momento.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="px-8 py-3 bg-white/5 hover:bg-white/10 rounded-xl text-sm font-bold border border-white/5 transition-all cursor-pointer"
+              >
+                <span>Ver outros jogos</span>
+              </button>
+            </div>
           </div>
         )}
 
         {!isFullscreen && (
-          <div className="bg-slate-900/30 border-t border-white/5 p-8 shrink-0">
-             <div className="max-w-4xl mx-auto flex flex-col md:flex-row justify-between gap-8">
-                <div className="space-y-4 max-w-xl">
-                   <h2 className="text-2xl font-black">{game.title}</h2>
-                   <p className="text-slate-400 text-sm leading-relaxed">{game.description || game.stats || 'Um jogo incrível da Cobra Games Jr.'}</p>
-                   <div className="flex gap-4">
-                      <div className="bg-white/5 px-4 py-2 rounded-xl border border-white/5">
-                         <p className="text-[10px] text-slate-500 uppercase font-bold">Categoria</p>
-                         <p className="text-xs font-bold">{game.category}</p>
-                      </div>
-                      <div className="bg-white/5 px-4 py-2 rounded-xl border border-white/5">
-                         <p className="text-[10px] text-slate-500 uppercase font-bold">Plataforma</p>
-                         <p className="text-xs font-bold">Web / Mobile</p>
-                      </div>
-                   </div>
-                </div>
-                {(game.playStoreUrl || game.appStoreUrl) && (
-                  <div className="bg-blue-600/10 border border-blue-500/20 p-6 rounded-3xl flex flex-col justify-center items-center gap-4 h-fit">
-                     <p className="text-xs font-bold text-blue-400 uppercase tracking-widest text-center">Melhor experiência no celular</p>
-                     <div className="flex flex-wrap items-center justify-center gap-2">
-                       {game.playStoreUrl && (
-                         <a href={game.playStoreUrl} target="_blank" rel="noopener noreferrer" className="bg-white text-blue-900 px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 active:scale-95 transition-all">
-                            <Download className="w-4 h-4" /> Google Play
-                         </a>
-                       )}
-                       {game.appStoreUrl && (
-                         <a href={game.appStoreUrl} target="_blank" rel="noopener noreferrer" className="bg-white/10 hover:bg-white/20 text-white border border-white/10 px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 active:scale-95 transition-all">
-                            <Download className="w-4 h-4" /> App Store
-                         </a>
-                       )}
-                     </div>
+          <div className="bg-slate-900/30 border-t border-white/5 p-6 sm:p-8 shrink-0">
+            <div className="max-w-4xl mx-auto flex flex-col md:flex-row justify-between gap-8">
+              <div className="space-y-4 max-w-xl">
+                <h2 className="text-2xl font-black">{game.title}</h2>
+                <p className="text-slate-400 text-sm leading-relaxed">
+                  {game.description || game.stats || 'Um jogo incrível da Cobra Games Jr.'}
+                </p>
+                <div className="flex flex-wrap gap-4">
+                  <div className="bg-white/5 px-4 py-2 rounded-xl border border-white/5">
+                    <p className="text-[10px] text-slate-500 uppercase font-bold">Categoria</p>
+                    <p className="text-xs font-bold">{game.category}</p>
                   </div>
-                )}
-             </div>
+                  <div className="bg-white/5 px-4 py-2 rounded-xl border border-white/5">
+                    <p className="text-[10px] text-slate-500 uppercase font-bold">Plataforma</p>
+                    <p className="text-xs font-bold">Web / Mobile</p>
+                  </div>
+                </div>
+              </div>
+              {(game.playStoreUrl || game.appStoreUrl) && (
+                <div className="bg-blue-600/10 border border-blue-500/20 p-6 rounded-3xl flex flex-col justify-center items-center gap-4 h-fit">
+                  <p className="text-xs font-bold text-blue-400 uppercase tracking-widest text-center">
+                    Melhor experiência no celular
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {game.playStoreUrl && (
+                      <a
+                        href={game.playStoreUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="bg-white text-blue-900 px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 active:scale-95 transition-all"
+                      >
+                        <Download className="w-4 h-4" /> Google Play
+                      </a>
+                    )}
+                    {game.appStoreUrl && (
+                      <a
+                        href={game.appStoreUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="bg-white/10 hover:bg-white/20 text-white border border-white/10 px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 active:scale-95 transition-all"
+                      >
+                        <Download className="w-4 h-4" /> App Store
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         )}
       </main>
-      
+
       {!isFullscreen && (
-        <footer className="bg-slate-950 p-4 text-center border-t border-white/5">
-           <p className="text-[10px] text-slate-600 font-bold uppercase tracking-widest">© 2026 Cobra Games Jr — Todos os direitos reservados</p>
+        <footer className="bg-slate-950 p-4 text-center border-t border-white/5 shrink-0">
+          <p className="text-[10px] text-slate-600 font-bold uppercase tracking-widest">
+            © 2026 Cobra Games Jr — Todos os direitos reservados
+          </p>
         </footer>
       )}
     </div>

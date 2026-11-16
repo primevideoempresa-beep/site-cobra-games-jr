@@ -101,6 +101,7 @@ service cloud.firestore {
         (!('image' in data) || (data.image is string && data.image.size() <= 950000)) &&
         (!('icon' in data) || (data.icon is string && data.icon.size() <= 950000)) &&
         (!('iframeUrl' in data) || (data.iframeUrl is string && data.iframeUrl.size() <= 1000)) &&
+        (!('displayMode' in data) || (data.displayMode is string && data.displayMode.size() <= 40)) &&
         (!('playStoreUrl' in data) || (data.playStoreUrl is string && data.playStoreUrl.size() <= 500)) &&
         (!('appStoreUrl' in data) || (data.appStoreUrl is string && data.appStoreUrl.size() <= 500)) &&
         (!('version' in data) || (data.version is string && data.version.size() <= 40)) &&
