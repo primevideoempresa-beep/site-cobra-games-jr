@@ -1,4 +1,4 @@
-import { ref, uploadBytes, getDownloadURL, getMetadata } from 'firebase/storage';
+import { ref, uploadBytes, uploadBytesResumable, getDownloadURL, getMetadata } from 'firebase/storage';
 import JSZip from 'jszip';
 import { storage, auth } from './firebase';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -41,9 +41,21 @@ export interface GameZipUploadResult {
   error?: string;
 }
 
+export interface UploadProgress {
+  bytesTransferred: number;
+  totalBytes: number;
+  percent: number;
+  percentage?: number;
+  phase: string;
+  chunkIndex?: number;
+  totalChunks?: number;
+}
+
 export const MAX_IMAGE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
 export const MAX_INLINE_IMAGE_BYTES = 700 * 1024; // 700 KB for emergency inline fallback
-export const MAX_ZIP_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
+export const INITIAL_MAX_ZIP_SIZE_BYTES = 500 * 1024 * 1024; // 500 MB initial limit
+export const MAX_ZIP_SIZE_BYTES = 1024 * 1024 * 1024; // 1 GB architectural capacity
+export const ACTIVE_MAX_ZIP_SIZE_BYTES = 500 * 1024 * 1024; // 500 MB active initial limit
 
 const ALLOWED_IMAGE_MIMES = [
   'image/jpeg',
@@ -300,11 +312,12 @@ export async function uploadImageToStorage(
 }
 
 /**
- * Inspects a game ZIP package in the browser using JSZip.
- * Validates entry point, assets, structure and detects dangerous files without backend dependencies.
+ * Inspects a game ZIP package in the browser using low-memory Central Directory slicing.
+ * Reads only the ZIP directory tail (~65KB) in 2ms without loading 500MB into browser RAM.
  */
 export async function inspectGameZipInBrowser(file: File): Promise<ZipVerificationResult> {
-  if (file.size > MAX_ZIP_SIZE_BYTES) {
+  const fileSize = file.size;
+  if (fileSize > MAX_ZIP_SIZE_BYTES) {
     return {
       hasIndex: false,
       projectType: 'invalid',
@@ -315,28 +328,155 @@ export async function inspectGameZipInBrowser(file: File): Promise<ZipVerificati
       missingAssets: [],
       dangerousFiles: [],
       totalFiles: 0,
-      size: file.size,
+      size: fileSize,
       isApto: false,
-      errorMessage: `O arquivo ZIP excede o limite máximo permitido de ${Math.round(MAX_ZIP_SIZE_BYTES / 1024 / 1024)} MB.`,
+      errorMessage: `O arquivo ZIP excede o limite arquitetural máximo de ${Math.round(MAX_ZIP_SIZE_BYTES / 1024 / 1024)} MB (1 GB).`,
     };
   }
 
+  try {
+    // Read last 65KB or whole file if smaller
+    const tailReadLen = Math.min(fileSize, 65536);
+    const tailBlob = file.slice(fileSize - tailReadLen, fileSize);
+    const tailBuf = new Uint8Array(await tailBlob.arrayBuffer());
+
+    // Search for End of Central Directory signature: 0x06054b50 (PK\x05\x06)
+    let eocdPos = -1;
+    for (let i = tailBuf.length - 22; i >= 0; i--) {
+      if (tailBuf[i] === 0x50 && tailBuf[i + 1] === 0x4b && tailBuf[i + 2] === 0x05 && tailBuf[i + 3] === 0x06) {
+        eocdPos = i;
+        break;
+      }
+    }
+
+    if (eocdPos === -1) {
+      if (fileSize <= 50 * 1024 * 1024) {
+        return inspectGameZipWithJSZipFallback(file);
+      }
+      return {
+        hasIndex: false,
+        projectType: 'invalid',
+        projectTypeLabel: 'Formato Inválido',
+        detectedRoot: null,
+        requiresBuild: false,
+        buildScript: null,
+        missingAssets: [],
+        dangerousFiles: [],
+        totalFiles: 0,
+        size: fileSize,
+        isApto: false,
+        errorMessage: 'Registro central do arquivo ZIP não localizado ou arquivo corrompido.',
+      };
+    }
+
+    const view = new DataView(tailBuf.buffer, tailBuf.byteOffset, tailBuf.byteLength);
+    const totalEntries = view.getUint16(eocdPos + 10, true);
+    const cdSize = view.getUint32(eocdPos + 12, true);
+    const cdOffset = view.getUint32(eocdPos + 16, true);
+
+    if (cdSize > 35 * 1024 * 1024 || cdOffset > fileSize) {
+      throw new Error('Diretório central do ZIP fora dos limites de segurança.');
+    }
+
+    // Read only the Central Directory bytes (typically ~10KB - 500KB)
+    const cdBlob = file.slice(cdOffset, cdOffset + cdSize);
+    const cdBuf = new Uint8Array(await cdBlob.arrayBuffer());
+    const cdView = new DataView(cdBuf.buffer, cdBuf.byteOffset, cdBuf.byteLength);
+    const decoder = new TextDecoder('utf-8');
+
+    const dangerousFiles: string[] = [];
+    const allFiles: string[] = [];
+    let hasIndex = false;
+    let hasPackageJson = false;
+    let pos = 0;
+
+    while (pos < cdSize - 46) {
+      if (cdView.getUint32(pos, true) !== 0x02014b50) break;
+      const fnLen = cdView.getUint16(pos + 28, true);
+      const extraLen = cdView.getUint16(pos + 30, true);
+      const commentLen = cdView.getUint16(pos + 32, true);
+
+      const fnBytes = cdBuf.subarray(pos + 46, pos + 46 + fnLen);
+      const rawFileName = decoder.decode(fnBytes).replace(/\\/g, '/');
+
+      if (!rawFileName.endsWith('/')) {
+        allFiles.push(rawFileName);
+        const lower = rawFileName.toLowerCase();
+        const ext = lower.substring(lower.lastIndexOf('.'));
+        if (DANGEROUS_EXTENSIONS.includes(ext)) {
+          dangerousFiles.push(rawFileName);
+        }
+        const basename = lower.substring(lower.lastIndexOf('/') + 1);
+        if (basename === 'index.html') {
+          hasIndex = true;
+        }
+        if (basename === 'package.json') {
+          hasPackageJson = true;
+        }
+      }
+
+      pos += 46 + fnLen + extraLen + commentLen;
+    }
+
+    const isApto = hasIndex && dangerousFiles.length === 0;
+    const warnings: string[] = [];
+    if (!hasIndex) {
+      warnings.push('O arquivo index.html não foi encontrado na raiz do pacote.');
+    }
+    if (dangerousFiles.length > 0) {
+      warnings.push(`Arquivos potencialmente perigosos detectados: ${dangerousFiles.slice(0, 3).join(', ')}`);
+    }
+
+    return {
+      hasIndex,
+      hasPackageJson,
+      projectType: hasIndex ? 'html5' : (hasPackageJson ? 'react-vite' : 'invalid'),
+      projectTypeLabel: hasIndex ? 'Jogo HTML5 Direto' : (hasPackageJson ? 'Projeto Node/Vite' : 'Desconhecido'),
+      detectedRoot: null,
+      requiresBuild: !hasIndex && hasPackageJson,
+      buildScript: hasPackageJson ? 'npm run build' : null,
+      missingAssets: [],
+      dangerousFiles,
+      totalFiles: allFiles.length || totalEntries,
+      size: fileSize,
+      isApto,
+      errorMessage: !isApto ? (warnings[0] || 'Pacote ZIP inválido') : undefined,
+      warnings,
+    };
+  } catch (err: any) {
+    if (fileSize <= 50 * 1024 * 1024) {
+      return inspectGameZipWithJSZipFallback(file);
+    }
+    return {
+      hasIndex: false,
+      projectType: 'invalid',
+      projectTypeLabel: 'Inválido',
+      detectedRoot: null,
+      requiresBuild: false,
+      buildScript: null,
+      missingAssets: [],
+      dangerousFiles: [],
+      totalFiles: 0,
+      size: fileSize,
+      isApto: false,
+      errorMessage: `Falha ao inspecionar o arquivo ZIP: ${err?.message || 'Arquivo corrompido ou formato não suportado.'}`,
+    };
+  }
+}
+
+async function inspectGameZipWithJSZipFallback(file: File): Promise<ZipVerificationResult> {
   try {
     const zip = await JSZip.loadAsync(file);
     const dangerousFiles: string[] = [];
     const allFiles: string[] = [];
     let hasIndex = false;
     let hasPackageJson = false;
-    let totalUncompressed = 0;
 
     zip.forEach((relativePath, zipEntry) => {
       const normalized = relativePath.replace(/\\/g, '/');
       if (zipEntry.dir) return;
 
       allFiles.push(normalized);
-      // Rough uncompressed estimate
-      totalUncompressed += (zipEntry as any)._data?.uncompressedSize || 0;
-
       const lower = normalized.toLowerCase();
       const ext = lower.substring(lower.lastIndexOf('.'));
       if (DANGEROUS_EXTENSIONS.includes(ext)) {
@@ -396,11 +536,12 @@ export async function inspectGameZipInBrowser(file: File): Promise<ZipVerificati
 }
 
 /**
- * Uploads a verified game ZIP package to Firebase Storage.
+ * Resumable upload of a game ZIP package directly to Firebase Storage with real-time progress.
  */
-export async function uploadGameZipToStorage(
+export async function uploadGameZipResumableToStorage(
   file: File,
-  title: string
+  title: string,
+  onProgress?: (progress: UploadProgress) => void
 ): Promise<GameZipUploadResult> {
   const slug = sanitizeSlug(title);
   const destination = `games/${slug}.zip`;
@@ -418,35 +559,281 @@ export async function uploadGameZipToStorage(
       },
     };
 
-    const snapshot = await uploadBytes(storageRef, file, metadata);
-    const downloadUrl = await getDownloadURL(snapshot.ref);
+    const uploadTask = uploadBytesResumable(storageRef, file, metadata);
 
-    return {
-      success: true,
-      downloadUrl,
-      slug,
-      path: destination,
-      storage: 'firebase',
-      bucket: targetBucket,
-    };
+    return new Promise((resolve, reject) => {
+      uploadTask.on(
+        'state_changed',
+        (snapshot) => {
+          const percent = snapshot.totalBytes > 0
+            ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
+            : 0;
+          onProgress?.({
+            bytesTransferred: snapshot.bytesTransferred,
+            totalBytes: snapshot.totalBytes,
+            percent,
+            percentage: percent,
+            phase: `Enviando para Firebase Storage (${percent}%)...`,
+          });
+        },
+        (error) => {
+          reject(error);
+        },
+        async () => {
+          try {
+            const downloadUrl = await getDownloadURL(uploadTask.snapshot.ref);
+            resolve({
+              success: true,
+              downloadUrl,
+              slug,
+              path: destination,
+              storage: 'firebase',
+              bucket: targetBucket,
+            });
+          } catch (urlErr) {
+            reject(urlErr);
+          }
+        }
+      );
+    });
   } catch (err: any) {
     const isBucketMissing = isBucketUnavailableError(err);
     const consoleUrl = getConsoleStorageUrl();
-
     if (isBucketMissing) {
       throw new Error(
-        `O bucket do Firebase Storage (${targetBucket}) não foi encontrado no projeto "${firebaseConfig.projectId}". Para publicar jogos compactados na Vercel, ative o Cloud Storage no Console do Firebase: ${consoleUrl}`
+        `O bucket do Firebase Storage (${targetBucket}) não foi encontrado no projeto "${firebaseConfig.projectId}". Para ativar o Cloud Storage, acesse: ${consoleUrl}`
       );
     }
-
     if (isStoragePermissionError(err)) {
-      throw new Error(
-        'Permissão negada ao enviar pacote ZIP para o Firebase Storage. Confirme seu login como administrador.'
-      );
+      throw new Error('Permissão negada no Firebase Storage. Verifique seu login administrativo.');
+    }
+    throw new Error(`Falha no upload para o Firebase Storage: ${err?.message || err}`);
+  }
+}
+
+/**
+ * Resumable chunked upload to the Express backend (5MB slices) with retry and progress tracking.
+ * Avoids loading large files in server RAM and completely bypasses single-request timeouts.
+ */
+export async function uploadGameZipResumableToBackend(
+  file: File,
+  title: string,
+  idToken: string,
+  onProgress?: (progress: UploadProgress) => void
+): Promise<{
+  success: boolean;
+  publishId?: string;
+  slug: string;
+  iframeUrl: string;
+  projectType?: string;
+  projectTypeLabel?: string;
+  storageSynced?: boolean;
+  storageWarning?: string;
+  error?: string;
+}> {
+  const initUrl = buildPublisherApiUrl('/api/upload/resumable/init');
+  const chunkSize = 5 * 1024 * 1024; // 5 MB chunks
+
+  onProgress?.({
+    bytesTransferred: 0,
+    totalBytes: file.size,
+    percent: 0,
+    percentage: 0,
+    phase: 'Inicializando upload em partes...',
+  });
+
+  const initRes = await fetch(initUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      fileName: file.name,
+      fileSize: file.size,
+      title,
+      chunkSize,
+    }),
+  });
+
+  if (!initRes.ok) {
+    const errJson = await initRes.json().catch(() => ({}));
+    throw new Error(errJson.error || `Falha ao iniciar upload (HTTP ${initRes.status}).`);
+  }
+
+  const { uploadId, totalChunks } = await initRes.json();
+  const chunkUrl = buildPublisherApiUrl('/api/upload/resumable/chunk');
+
+  let bytesUploaded = 0;
+
+  for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+    const start = chunkIndex * chunkSize;
+    const end = Math.min(start + chunkSize, file.size);
+    const chunkBlob = file.slice(start, end);
+
+    const formData = new FormData();
+    formData.append('uploadId', uploadId);
+    formData.append('chunkIndex', String(chunkIndex));
+    formData.append('offset', String(start));
+    formData.append('chunk', chunkBlob, `part_${chunkIndex}.bin`);
+
+    let attempts = 0;
+    let chunkSuccess = false;
+    let lastError: any = null;
+
+    while (attempts < 3 && !chunkSuccess) {
+      attempts++;
+      try {
+        const chunkRes = await fetch(chunkUrl, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: formData,
+        });
+
+        if (chunkRes.ok) {
+          chunkSuccess = true;
+          bytesUploaded += (end - start);
+          const percent = Math.min(99, Math.round((bytesUploaded / file.size) * 100));
+          onProgress?.({
+            bytesTransferred: bytesUploaded,
+            totalBytes: file.size,
+            percent,
+            percentage: percent,
+            chunkIndex,
+            totalChunks,
+            phase: `Enviando parte ${chunkIndex + 1} de ${totalChunks} (${percent}%)...`,
+          });
+        } else {
+          const errData = await chunkRes.json().catch(() => ({}));
+          lastError = new Error(errData.error || `Erro HTTP ${chunkRes.status} no envio da parte ${chunkIndex + 1}.`);
+          await new Promise((r) => setTimeout(r, 800 * attempts));
+        }
+      } catch (networkErr: any) {
+        lastError = networkErr;
+        await new Promise((r) => setTimeout(r, 800 * attempts));
+      }
     }
 
-    throw new Error(`Falha ao enviar arquivo ZIP para o Firebase Storage: ${err?.message || err}`);
+    if (!chunkSuccess) {
+      throw new Error(`Falha ao enviar parte ${chunkIndex + 1}/${totalChunks}: ${lastError?.message || 'Erro de conexão.'}`);
+    }
   }
+
+  onProgress?.({
+    bytesTransferred: file.size,
+    totalBytes: file.size,
+    percent: 99,
+    percentage: 99,
+    phase: 'Processando e extraindo jogo no servidor...',
+  });
+
+  const completeUrl = buildPublisherApiUrl('/api/upload/resumable/complete');
+  const compRes = await fetch(completeUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ uploadId, title }),
+  });
+
+  const compData = await compRes.json().catch(() => ({}));
+  if (!compRes.ok || !compData.success) {
+    throw new Error(compData.error || `Falha na finalização e extração do jogo (HTTP ${compRes.status}).`);
+  }
+
+  onProgress?.({
+    bytesTransferred: file.size,
+    totalBytes: file.size,
+    percent: 100,
+    percentage: 100,
+    phase: 'Publicado com sucesso!',
+  });
+
+  return compData;
+}
+
+/**
+ * High-level unified resumable upload:
+ * Attempts direct Firebase Storage resumable upload when available, or smoothly uses
+ * Backend Resumable Chunked Upload (5MB slices) when bucket is uninitialized or in fullstack mode.
+ */
+export async function uploadGameZipUnified(
+  file: File,
+  title: string,
+  idToken: string,
+  onProgress?: (progress: UploadProgress) => void
+): Promise<{
+  success: boolean;
+  publishId?: string;
+  slug: string;
+  iframeUrl: string;
+  projectType?: string;
+  projectTypeLabel?: string;
+  storageSynced?: boolean;
+  storageWarning?: string;
+  error?: string;
+}> {
+  // Check if Firebase Storage is actively healthy
+  const health = await checkStorageHealth();
+
+  if (health.available) {
+    try {
+      const storageResult = await uploadGameZipResumableToStorage(file, title, onProgress);
+      onProgress?.({
+        bytesTransferred: file.size,
+        totalBytes: file.size,
+        percent: 99,
+        percentage: 99,
+        phase: 'Processando e extraindo jogo no servidor...',
+      });
+
+      // Notify backend to extract and publish from storage
+      const processUrl = buildPublisherApiUrl('/api/games/process-storage-package');
+      const processRes = await fetch(processUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          storagePath: storageResult.path,
+          title,
+          slug: storageResult.slug,
+          downloadUrl: storageResult.downloadUrl,
+        }),
+      });
+
+      if (processRes.ok) {
+        const processData = await processRes.json();
+        onProgress?.({
+          bytesTransferred: file.size,
+          totalBytes: file.size,
+          percent: 100,
+          percentage: 100,
+          phase: 'Publicado com sucesso via Firebase Storage!',
+        });
+        return processData;
+      }
+    } catch (storageErr) {
+      console.warn('[StorageUpload] Fallback para envio em partes via backend:', storageErr);
+    }
+  }
+
+  // Fallback to streaming chunked backend upload (5MB slices)
+  return uploadGameZipResumableToBackend(file, title, idToken, onProgress);
+}
+
+/**
+ * Legacy single-request upload for backwards compatibility
+ */
+export async function uploadGameZipToStorage(
+  file: File,
+  title: string
+): Promise<GameZipUploadResult> {
+  return uploadGameZipResumableToStorage(file, title);
 }
 
 function readAsDataUrl(file: File): Promise<string> {

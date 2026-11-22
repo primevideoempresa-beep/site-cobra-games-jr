@@ -24,7 +24,9 @@ import {
   isValidSlug,
   isValidPublishId,
   PublishError,
+  INITIAL_MAX_ZIP_SIZE_BYTES,
   MAX_ZIP_SIZE_BYTES,
+  ACTIVE_MAX_ZIP_SIZE_BYTES,
   DEFAULT_RETAINED_BACKUPS,
 } from './server-publisher.js';
 
@@ -360,8 +362,41 @@ if (!fs.existsSync(uploadDir)) {
 
 const upload = multer({
   dest: uploadDir,
-  limits: { fileSize: MAX_ZIP_SIZE_BYTES }, // 100MB limit
+  limits: { fileSize: MAX_ZIP_SIZE_BYTES }, // Supports up to 1GB architectural limit
 });
+
+const uploadChunk = multer({
+  dest: uploadDir,
+  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB per chunk maximum (chunks are usually 5MB)
+});
+
+interface ResumableSession {
+  uploadId: string;
+  fileName: string;
+  fileSize: number;
+  chunkSize: number;
+  totalChunks: number;
+  title: string;
+  slug: string;
+  partFilePath: string;
+  receivedChunks: Set<number>;
+  bytesReceived: number;
+  createdAt: number;
+  lastActivity: number;
+}
+
+const resumableSessions = new Map<string, ResumableSession>();
+
+// Cleanup stale resumable sessions older than 2 hours
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, session] of resumableSessions.entries()) {
+    if (now - session.lastActivity > 2 * 60 * 60 * 1000) {
+      safeUnlink(session.partFilePath);
+      resumableSessions.delete(id);
+    }
+  }
+}, 10 * 60 * 1000);
 
 function safeUnlink(filePath?: string | null) {
   if (!filePath) return;
@@ -490,7 +525,7 @@ async function ensureGameExtracted(slug: string): Promise<boolean> {
       if (!exists) return false;
 
       await remoteFile.download({ destination: localZipPath });
-      safeExtractZip(localZipPath, stagingDir);
+      await safeExtractZip(localZipPath, stagingDir);
 
       if (!fs.existsSync(path.join(stagingDir, 'index.html'))) {
         return false;
@@ -947,6 +982,389 @@ app.post('/api/games/upload', verifyAdmin, upload.single('zip'), async (req, res
   }
 });
 
+// =========================================================================
+// RESUMABLE CHUNKED UPLOADS (Supports 500MB initial & up to 1GB architectural limit)
+// =========================================================================
+
+// Initialize a resumable upload session
+app.post('/api/upload/resumable/init', verifyAdmin, async (req, res) => {
+  req.setTimeout(30 * 60 * 1000);
+  res.setTimeout(30 * 60 * 1000);
+
+  const { fileName, fileSize, title, chunkSize: customChunkSize } = req.body || {};
+  if (!fileName || typeof fileName !== 'string' || !fileName.toLowerCase().endsWith('.zip')) {
+    return res.status(400).json({ error: 'Arquivo ZIP com extensão .zip obrigatório.', code: 'INVALID_FILE_NAME' });
+  }
+
+  const numSize = Number(fileSize);
+  if (!Number.isFinite(numSize) || numSize <= 0) {
+    return res.status(400).json({ error: 'Tamanho de arquivo inválido.', code: 'INVALID_FILE_SIZE' });
+  }
+
+  if (numSize > MAX_ZIP_SIZE_BYTES) {
+    return res.status(413).json({
+      error: `O arquivo excede o limite arquitetural máximo de ${Math.round(MAX_ZIP_SIZE_BYTES / 1024 / 1024)} MB (1 GB).`,
+      code: 'FILE_TOO_LARGE',
+      maxAllowed: MAX_ZIP_SIZE_BYTES,
+    });
+  }
+
+  if (numSize > ACTIVE_MAX_ZIP_SIZE_BYTES) {
+    return res.status(413).json({
+      error: `O arquivo excede o limite ativo de upload de ${Math.round(ACTIVE_MAX_ZIP_SIZE_BYTES / 1024 / 1024)} MB.`,
+      code: 'FILE_TOO_LARGE',
+      maxAllowed: ACTIVE_MAX_ZIP_SIZE_BYTES,
+    });
+  }
+
+  const rawTitle = typeof title === 'string' ? title.trim() : '';
+  if (!rawTitle) {
+    return res.status(400).json({ error: 'Título do jogo é obrigatório.', code: 'MISSING_TITLE' });
+  }
+
+  const uploadId = `rupl_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
+  // Standard chunk size: 5 MB (or custom between 1MB and 20MB)
+  const chunkSize = Number(customChunkSize) >= 1024 * 1024 && Number(customChunkSize) <= 20 * 1024 * 1024
+    ? Number(customChunkSize)
+    : 5 * 1024 * 1024;
+  const totalChunks = Math.ceil(numSize / chunkSize);
+  const partFilePath = path.join(uploadDir, `${uploadId}.part`);
+
+  try {
+    // Create pre-allocated/empty staging part file
+    fs.writeFileSync(partFilePath, Buffer.alloc(0));
+
+    const session: ResumableSession = {
+      uploadId,
+      fileName,
+      fileSize: numSize,
+      chunkSize,
+      totalChunks,
+      title: rawTitle,
+      slug: sanitizeSlug(rawTitle),
+      partFilePath,
+      receivedChunks: new Set<number>(),
+      bytesReceived: 0,
+      createdAt: Date.now(),
+      lastActivity: Date.now(),
+    };
+    resumableSessions.set(uploadId, session);
+
+    return res.json({
+      success: true,
+      uploadId,
+      chunkSize,
+      totalChunks,
+      fileSize: numSize,
+      maxAllowed: ACTIVE_MAX_ZIP_SIZE_BYTES,
+      slug: session.slug,
+    });
+  } catch (initErr: any) {
+    safeUnlink(partFilePath);
+    console.error('[ResumableInit] Falha ao inicializar sessão:', initErr);
+    return res.status(500).json({ error: 'Falha ao inicializar sessão de upload.', code: 'INIT_FAILED', details: initErr?.message });
+  }
+});
+
+// Upload an individual chunk (5MB-10MB) directly to disk
+app.post('/api/upload/resumable/chunk', verifyAdmin, uploadChunk.single('chunk'), async (req, res) => {
+  req.setTimeout(30 * 60 * 1000);
+  res.setTimeout(30 * 60 * 1000);
+
+  const uploadId = String(req.body?.uploadId || req.query?.uploadId || '');
+  const chunkIndex = parseInt(String(req.body?.chunkIndex ?? req.query?.chunkIndex ?? ''), 10);
+  const offset = parseInt(String(req.body?.offset ?? req.query?.offset ?? ''), 10);
+
+  const session = resumableSessions.get(uploadId);
+  if (!session) {
+    safeUnlink(req.file?.path);
+    return res.status(404).json({ error: 'Sessão de upload não encontrada ou expirada.', code: 'SESSION_NOT_FOUND' });
+  }
+
+  if (!req.file || !fs.existsSync(req.file.path)) {
+    return res.status(400).json({ error: 'Chunk não recebido.', code: 'MISSING_CHUNK' });
+  }
+
+  try {
+    const chunkBytes = fs.readFileSync(req.file.path);
+    const fd = fs.openSync(session.partFilePath, 'r+');
+    fs.writeSync(fd, chunkBytes, 0, chunkBytes.length, offset);
+    fs.closeSync(fd);
+
+    if (!session.receivedChunks.has(chunkIndex)) {
+      session.receivedChunks.add(chunkIndex);
+      session.bytesReceived += chunkBytes.length;
+    }
+    session.lastActivity = Date.now();
+
+    safeUnlink(req.file.path);
+
+    const percent = Math.min(100, Math.round((session.bytesReceived / session.fileSize) * 100));
+    return res.json({
+      success: true,
+      chunkIndex,
+      bytesReceived: session.bytesReceived,
+      totalBytes: session.fileSize,
+      percent,
+    });
+  } catch (err: any) {
+    safeUnlink(req.file?.path);
+    console.error('[ResumableChunk] Falha ao gravar chunk:', err);
+    return res.status(500).json({ error: 'Erro ao gravar parte do arquivo.', code: 'CHUNK_WRITE_ERROR', details: err?.message });
+  }
+});
+
+// Query upload progress and resume state
+app.get('/api/upload/resumable/status/:uploadId', verifyAdmin, (req, res) => {
+  const uploadId = req.params.uploadId;
+  const session = resumableSessions.get(uploadId);
+  if (!session) {
+    return res.status(404).json({ error: 'Sessão não encontrada.', code: 'SESSION_NOT_FOUND' });
+  }
+  const percent = Math.min(100, Math.round((session.bytesReceived / session.fileSize) * 100));
+  return res.json({
+    uploadId,
+    fileSize: session.fileSize,
+    bytesReceived: session.bytesReceived,
+    totalChunks: session.totalChunks,
+    receivedCount: session.receivedChunks.size,
+    percent,
+    completed: session.receivedChunks.size >= session.totalChunks,
+  });
+});
+
+// Complete upload, process, extract and publish the game
+app.post('/api/upload/resumable/complete', verifyAdmin, async (req, res) => {
+  req.setTimeout(30 * 60 * 1000);
+  res.setTimeout(30 * 60 * 1000);
+
+  const { uploadId } = req.body || {};
+  const session = resumableSessions.get(uploadId);
+  if (!session) {
+    return res.status(404).json({ error: 'Sessão não encontrada ou expirada.', code: 'SESSION_NOT_FOUND' });
+  }
+
+  if (session.receivedChunks.size < session.totalChunks) {
+    return res.status(400).json({
+      error: `Upload incompleto. Recebidos ${session.receivedChunks.size} de ${session.totalChunks} partes.`,
+      code: 'UPLOAD_INCOMPLETE',
+      receivedCount: session.receivedChunks.size,
+      totalChunks: session.totalChunks,
+    });
+  }
+
+  const finalZipPath = path.join(uploadDir, `${uploadId}.zip`);
+  fs.renameSync(session.partFilePath, finalZipPath);
+  resumableSessions.delete(uploadId);
+
+  const slug = session.slug;
+  const publishId = `pub-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
+  const destination = `games/${slug}.zip`;
+  const backupDestination = `games/.backups/${slug}/${publishId}.zip`;
+  let compiledZipPath: string | null = null;
+  let storageUploaded = false;
+  let storageBackupCreated = false;
+  let hadPreviousRemote = false;
+
+  try {
+    const result = await withSlugLock(slug, publishId, async () => {
+      return publishGameZip({
+        zipPath: finalZipPath,
+        slug,
+        baseGamesDir,
+        backupsDir: baseBackupsDir,
+        fileSize: session.fileSize,
+        publishId,
+        lockToken: publishId,
+        onBeforeLocalCommit: async ({ compiledZipPath: zipToUpload }) => {
+          const storageAvailable = await isStorageBucketAvailable();
+          if (!storageAvailable) {
+            console.warn(`[Storage] Firebase Storage indisponível. O jogo "${slug}" será publicado localmente.`);
+            return {
+              hadPreviousRemote: false,
+              remoteBackupPath: null,
+              remoteDestination: destination,
+            };
+          }
+
+          const activeBucket = getActiveBucket();
+          const remoteFile = activeBucket.file(destination);
+          try {
+            const [exists] = await remoteFile.exists();
+            if (exists) {
+              hadPreviousRemote = true;
+              await remoteFile.copy(activeBucket.file(backupDestination));
+              const [backupVerified] = await activeBucket.file(backupDestination).exists();
+              if (backupVerified) storageBackupCreated = true;
+            }
+          } catch (backupErr: any) {
+            console.warn(`[Storage] Falha no backup remoto de ${slug}:`, backupErr?.message || backupErr);
+          }
+
+          try {
+            await activeBucket.upload(zipToUpload, {
+              destination,
+              metadata: {
+                contentType: 'application/zip',
+                cacheControl: 'public, max-age=31536000',
+              },
+            });
+            storageUploaded = true;
+          } catch (storageErr: any) {
+            console.warn(`[Storage] Falha ao enviar para Storage ${destination}:`, storageErr?.message || storageErr);
+            markBucketUnavailable(storageErr?.message || String(storageErr));
+          }
+
+          return {
+            hadPreviousRemote,
+            remoteBackupPath: storageBackupCreated ? backupDestination : null,
+            remoteDestination: destination,
+          };
+        },
+      });
+    });
+
+    compiledZipPath = result.compiledZipPath;
+    invalidateServerCatalogCache();
+
+    const storageWarning = storageUploaded
+      ? undefined
+      : `O bucket do Firebase Storage (${storageState.resolvedBucket}) não foi encontrado no projeto Firebase "${firebaseConfig.projectId}". O jogo foi publicado e está 100% ativo localmente.`;
+
+    return res.json({
+      success: true,
+      publishId: result.publishId,
+      status: result.state,
+      hasPreviousVersion: result.hadPreviousLocal || storageBackupCreated,
+      backupPreserved: true,
+      slug: result.slug,
+      iframeUrl: result.iframeUrl,
+      projectType: result.projectType,
+      projectTypeLabel: result.projectTypeLabel,
+      compiled: result.compiled,
+      storageSynced: storageUploaded,
+      storageWarning,
+      warnings: result.warnings,
+    });
+  } catch (publishErr: any) {
+    console.error('[ResumableComplete] Erro ao processar publicação:', publishErr);
+    if (publishErr instanceof PublishError) {
+      return res.status(publishErr.status).json({
+        success: false,
+        error: publishErr.message,
+        code: publishErr.code,
+        details: publishErr.details,
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      error: 'Erro interno ao processar e publicar o pacote ZIP.',
+      code: 'PUBLISH_FAILED',
+      details: publishErr?.message || String(publishErr),
+    });
+  } finally {
+    safeUnlink(finalZipPath);
+    safeUnlink(compiledZipPath);
+  }
+});
+
+// Process and extract game package directly uploaded to Firebase Storage
+app.post('/api/games/process-storage-package', verifyAdmin, async (req, res) => {
+  req.setTimeout(30 * 60 * 1000);
+  res.setTimeout(30 * 60 * 1000);
+
+  const { storagePath, title, slug: customSlug } = req.body || {};
+  if (!storagePath || typeof storagePath !== 'string') {
+    return res.status(400).json({ error: 'Caminho no Firebase Storage obrigatório.', code: 'MISSING_STORAGE_PATH' });
+  }
+
+  const rawTitle = typeof title === 'string' ? title.trim() : '';
+  if (!rawTitle) {
+    return res.status(400).json({ error: 'Título do jogo obrigatório.', code: 'MISSING_TITLE' });
+  }
+
+  const slug = customSlug || sanitizeSlug(rawTitle);
+  const publishId = `pub-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
+  const tmpZipPath = path.join(uploadDir, `storage-proc-${slug}-${publishId}.zip`);
+
+  try {
+    const storageAvailable = await isStorageBucketAvailable();
+    if (!storageAvailable) {
+      return res.status(503).json({ error: 'Firebase Storage indisponível no servidor.', code: 'STORAGE_UNAVAILABLE' });
+    }
+
+    const activeBucket = getActiveBucket();
+    const remoteFile = activeBucket.file(storagePath);
+    const [exists] = await remoteFile.exists();
+    if (!exists) {
+      return res.status(404).json({ error: `Arquivo "${storagePath}" não encontrado no Firebase Storage.`, code: 'REMOTE_FILE_NOT_FOUND' });
+    }
+
+    const [metadata] = await remoteFile.getMetadata();
+    const fileSize = Number(metadata.size) || 0;
+
+    if (fileSize > MAX_ZIP_SIZE_BYTES) {
+      return res.status(413).json({
+        error: `O arquivo no Storage excede o limite arquitetural de ${Math.round(MAX_ZIP_SIZE_BYTES / 1024 / 1024)} MB.`,
+        code: 'FILE_TOO_LARGE',
+      });
+    }
+
+    // Stream directly from Firebase Storage to disk - zero RAM bloat!
+    await new Promise<void>((resolve, reject) => {
+      remoteFile
+        .createReadStream()
+        .on('error', reject)
+        .pipe(fs.createWriteStream(tmpZipPath))
+        .on('finish', () => resolve())
+        .on('error', reject);
+    });
+
+    const result = await withSlugLock(slug, publishId, async () => {
+      return publishGameZip({
+        zipPath: tmpZipPath,
+        slug,
+        baseGamesDir,
+        backupsDir: baseBackupsDir,
+        fileSize,
+        publishId,
+        lockToken: publishId,
+      });
+    });
+
+    invalidateServerCatalogCache();
+
+    return res.json({
+      success: true,
+      publishId: result.publishId,
+      status: result.state,
+      slug: result.slug,
+      iframeUrl: result.iframeUrl,
+      projectType: result.projectType,
+      projectTypeLabel: result.projectTypeLabel,
+      storageSynced: true,
+    });
+  } catch (err: any) {
+    console.error('[ProcessStoragePackage] Falha ao processar pacote do Storage:', err);
+    if (err instanceof PublishError) {
+      return res.status(err.status).json({
+        success: false,
+        error: err.message,
+        code: err.code,
+        details: err.details,
+      });
+    }
+    return res.status(500).json({
+      success: false,
+      error: 'Erro ao processar pacote do Firebase Storage.',
+      code: 'STORAGE_PROCESS_ERROR',
+      details: err?.message,
+    });
+  } finally {
+    safeUnlink(tmpZipPath);
+  }
+});
+
 // Get staged publication state
 app.get('/api/games/publish/:publishId', verifyAdmin, (req, res) => {
   const { publishId } = req.params;
@@ -1233,7 +1651,7 @@ app.post('/api/games/verify', verifyAdmin, upload.single('zip'), async (req, res
   }
 
   try {
-    const results = inspectGameZip(req.file.path, req.file.size);
+    const results = await inspectGameZip(req.file.path, req.file.size);
     return res.json(results);
   } catch (err: any) {
     if (err instanceof PublishError) {
@@ -1521,9 +1939,13 @@ async function startServer() {
     });
   }
 
-  app.listen(port, '0.0.0.0', () => {
+  const server = app.listen(port, '0.0.0.0', () => {
     console.log(`Server running at http://0.0.0.0:${port}`);
   });
+  server.timeout = 30 * 60 * 1000; // 30 minutes timeout for 500MB/1GB uploads
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
+  server.requestTimeout = 30 * 60 * 1000;
 }
 
 startServer();

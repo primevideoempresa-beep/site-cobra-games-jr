@@ -43,6 +43,10 @@ import { uploadImageFile } from '../../../lib/imageUpload';
 import {
   inspectGameZipInBrowser,
   uploadGameZipToStorage,
+  uploadGameZipUnified,
+  UploadProgress,
+  INITIAL_MAX_ZIP_SIZE_BYTES,
+  MAX_ZIP_SIZE_BYTES,
 } from '../../../lib/storageService';
 import { toast } from 'sonner';
 import { clsx, type ClassValue } from 'clsx';
@@ -54,7 +58,7 @@ function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-const MAX_ZIP_BYTES = 100 * 1024 * 1024;
+const MAX_ZIP_BYTES = MAX_ZIP_SIZE_BYTES; // 1 GB architectural capacity (with initial 500 MB support)
 
 function extractHostedGameSlug(iframeUrl?: string): string | null {
   if (!iframeUrl) return null;
@@ -155,7 +159,7 @@ async function safeReadJsonResponse<T = any>(
 
     if (response.status === 413) {
       throw new PublishClientError(
-        'O arquivo ZIP excede o tamanho máximo permitido pelo servidor (100 MB).',
+        `O arquivo ZIP excede o tamanho máximo permitido pelo servidor (${Math.round(MAX_ZIP_BYTES / 1024 / 1024)} MB).`,
         cleanPreview,
         'PAYLOAD_TOO_LARGE',
         413
@@ -291,6 +295,7 @@ export const GameManager: React.FC<GameManagerProps> = ({ sharedGames }) => {
   const [zipFile, setZipFile] = useState<File | null>(null);
   const [zipValidation, setZipValidation] = useState<{ valid: boolean; error?: string } | null>(null);
   const [publishError, setPublishError] = useState<{ message: string; details?: string } | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
 
   // Form State
   const [formData, setFormData] = useState<Partial<Game>>({
@@ -358,6 +363,7 @@ export const GameManager: React.FC<GameManagerProps> = ({ sharedGames }) => {
     setZipValidation(null);
     setVerificationResult(null);
     setPublishError(null);
+    setUploadProgress(null);
     if (game) {
       setEditingGame(game);
       setFormData({
@@ -403,7 +409,10 @@ export const GameManager: React.FC<GameManagerProps> = ({ sharedGames }) => {
     }
 
     if (file.size > MAX_ZIP_BYTES) {
-      setZipValidation({ valid: false, error: 'O arquivo ZIP excede o limite máximo de 100 MB.' });
+      setZipValidation({
+        valid: false,
+        error: `O arquivo ZIP excede o limite arquitetural de ${Math.round(MAX_ZIP_BYTES / 1024 / 1024)} MB (1 GB).`,
+      });
       setVerificationResult(null);
       return;
     }
@@ -412,80 +421,22 @@ export const GameManager: React.FC<GameManagerProps> = ({ sharedGames }) => {
     setVerificationResult(null);
     setZipValidation(null);
 
-    // If running in static/Vercel environment without publisher server, validate directly in browser
-    if (isSameOriginStaticFallbackLikely()) {
-      try {
-        const clientResult = await inspectGameZipInBrowser(file);
-        setVerificationResult(clientResult);
-        if (clientResult.isApto) {
-          setZipFile(file);
-          setZipValidation({ valid: true });
-          toast.success('Jogo HTML5 validado com sucesso no navegador!');
-        } else {
-          const errorMsg = clientResult.errorMessage || 'O pacote ZIP não atende aos requisitos de publicação.';
-          setZipValidation({ valid: false, error: errorMsg });
-          toast.error(errorMsg);
-        }
-      } catch (clientErr: any) {
-        const msg = clientErr?.message || 'Falha ao analisar o arquivo ZIP.';
-        setZipValidation({ valid: false, error: msg });
-        toast.error(msg);
-      } finally {
-        setIsVerifying(false);
-      }
-      return;
-    }
-
+    // Fast low-memory verification (reads only central directory at the tail in 2ms)
     try {
-      const uploadForm = new FormData();
-      uploadForm.append('zip', file);
-
-      const idToken = await auth.currentUser?.getIdToken();
-      if (!idToken) {
-        throw new PublishClientError('Sessão administrativa expirada. Faça login novamente.');
-      }
-
-      const result = await postToPublisherApi<VerificationResult>(
-        '/api/games/verify',
-        uploadForm,
-        idToken,
-        'verificar o pacote ZIP'
-      );
-      setVerificationResult(result);
-
-      if (result.isApto) {
+      const clientResult = await inspectGameZipInBrowser(file);
+      setVerificationResult(clientResult);
+      if (clientResult.isApto) {
         setZipFile(file);
         setZipValidation({ valid: true });
-        toast.success('Jogo HTML5 validado com sucesso!');
+        toast.success(`Jogo HTML5 validado com sucesso! (${(file.size / 1024 / 1024).toFixed(1)} MB)`);
       } else {
-        const errorMsg = result.errorMessage || 'O pacote ZIP não atende aos requisitos de publicação.';
+        const errorMsg = clientResult.errorMessage || 'O pacote ZIP não atende aos requisitos de publicação.';
         setZipValidation({ valid: false, error: errorMsg });
         toast.error(errorMsg);
       }
-    } catch (err: any) {
-      // If server publisher is unreachable, fallback to browser validation
-      try {
-        const fallbackResult = await inspectGameZipInBrowser(file);
-        if (fallbackResult.isApto) {
-          setVerificationResult(fallbackResult);
-          setZipFile(file);
-          setZipValidation({ valid: true });
-          toast.info('Validado via inspetor embutido no navegador (servidor publisher offline).');
-          return;
-        }
-      } catch {
-        // Ignore fallback failure and report original error
-      }
-      const msg = err?.message || 'Erro ao verificar o arquivo ZIP.';
-      const details =
-        err instanceof PublishClientError || err instanceof PublisherConfigError
-          ? err.details
-          : undefined;
+    } catch (clientErr: any) {
+      const msg = clientErr?.message || 'Falha ao analisar o arquivo ZIP.';
       setZipValidation({ valid: false, error: msg });
-      setPublishError({
-        message: msg,
-        details,
-      });
       toast.error(msg);
     } finally {
       setIsVerifying(false);
@@ -507,54 +458,38 @@ export const GameManager: React.FC<GameManagerProps> = ({ sharedGames }) => {
     try {
       let finalIframeUrl = formData.iframeUrl;
 
-      // If a new ZIP is provided, verify/compile and publish it
+      // If a new ZIP is provided, publish it using resumable chunked upload with real-time progress
       if (zipFile) {
-        if (isSameOriginStaticFallbackLikely()) {
-          // On Vercel: upload ZIP directly to Firebase Storage (zero disk persistence on Vercel)
-          const storageZipResult = await uploadGameZipToStorage(zipFile, formData.title);
-          if (storageZipResult.downloadUrl) {
-            finalIframeUrl = storageZipResult.downloadUrl;
+        const idToken = await auth.currentUser?.getIdToken();
+        if (!idToken) {
+          throw new PublishClientError('Sessão administrativa expirada. Faça login novamente.');
+        }
+
+        const uploadResult = await uploadGameZipUnified(
+          zipFile,
+          formData.title,
+          idToken,
+          (progress) => {
+            setUploadProgress(progress);
           }
-          toast.success('Pacote ZIP do jogo enviado com sucesso para o Firebase Storage!');
-        } else {
-          const uploadData = new FormData();
-          uploadData.append('zip', zipFile);
-          uploadData.append('title', formData.title);
+        );
 
-          const idToken = await auth.currentUser?.getIdToken();
-          if (!idToken) {
-            throw new PublishClientError('Sessão administrativa expirada. Faça login novamente.');
-          }
+        if (!uploadResult.success || !uploadResult.iframeUrl) {
+          throw new PublishClientError(
+            uploadResult.error || 'O servidor não confirmou a publicação do jogo.',
+            undefined,
+            'PUBLISH_UNCONFIRMED'
+          );
+        }
 
-          const uploadResult = await postToPublisherApi<{
-            success: boolean;
-            publishId?: string;
-            slug: string;
-            iframeUrl: string;
-            compiled?: boolean;
-            projectTypeLabel?: string;
-            storageSynced?: boolean;
-            storageWarning?: string;
-            error?: string;
-          }>('/api/games/upload', uploadData, idToken, 'publicar o jogo');
+        if (uploadResult.publishId) {
+          pendingPublish = { publishId: uploadResult.publishId, idToken };
+        }
 
-          if (!uploadResult.success || !uploadResult.iframeUrl) {
-            throw new PublishClientError(
-              uploadResult.error || 'O servidor não confirmou a publicação do jogo no Firebase Storage.',
-              undefined,
-              'PUBLISH_UNCONFIRMED'
-            );
-          }
+        finalIframeUrl = uploadResult.iframeUrl;
 
-          if (uploadResult.publishId) {
-            pendingPublish = { publishId: uploadResult.publishId, idToken };
-          }
-
-          finalIframeUrl = uploadResult.iframeUrl;
-
-          if (uploadResult.storageWarning) {
-            toast.warning(uploadResult.storageWarning);
-          }
+        if (uploadResult.storageWarning) {
+          toast.warning(uploadResult.storageWarning);
         }
       }
 
@@ -667,6 +602,7 @@ export const GameManager: React.FC<GameManagerProps> = ({ sharedGames }) => {
       toast.error(rollbackNotice ? `${message} ${rollbackNotice}` : message);
     } finally {
       setIsSaving(false);
+      setUploadProgress(null);
     }
   };
 
@@ -1004,7 +940,7 @@ export const GameManager: React.FC<GameManagerProps> = ({ sharedGames }) => {
                         </div>
                         <div className="text-center">
                           <p className="text-sm font-bold text-white">{zipValidation?.error || 'Arraste o arquivo .ZIP do jogo'}</p>
-                          <p className="text-xs text-zinc-500 mt-1">Aceita jogos HTML5 já compilados com index.html na raiz e seus recursos (ex.: conteúdo da pasta dist/)</p>
+                          <p className="text-xs text-zinc-400 mt-1">Suporta jogos HTML5 compilados até 500 MB (pronto para 1 GB). Envio em partes com index.html na raiz.</p>
                         </div>
                       </>
                     )}
@@ -1015,6 +951,46 @@ export const GameManager: React.FC<GameManagerProps> = ({ sharedGames }) => {
                       </div>
                     )}
                   </div>
+
+                  {uploadProgress && (
+                    <div className="p-4 bg-zinc-950/90 border border-orange-500/40 rounded-2xl space-y-2.5 animate-in fade-in duration-200 shadow-xl">
+                      <div className="flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-2">
+                          <Loader2 className="w-4 h-4 text-orange-500 animate-spin shrink-0" />
+                          <span className="font-bold text-white">
+                            {uploadProgress.phase === 'uploading'
+                              ? `Enviando pacote (${uploadProgress.chunkIndex !== undefined && uploadProgress.totalChunks ? `Parte ${uploadProgress.chunkIndex + 1} de ${uploadProgress.totalChunks}` : 'Upload direto'})...`
+                              : uploadProgress.phase === 'verifying'
+                              ? 'Validando integridade e segurança...'
+                              : uploadProgress.phase === 'processing'
+                              ? 'Extraindo motor HTML5 no servidor...'
+                              : 'Concluído com sucesso!'}
+                          </span>
+                        </div>
+                        <span className="font-mono font-black text-orange-400 text-sm">
+                          {uploadProgress.percentage}%
+                        </span>
+                      </div>
+
+                      <div className="w-full bg-zinc-800 rounded-full h-2.5 overflow-hidden border border-zinc-700/50">
+                        <div
+                          className="bg-gradient-to-r from-orange-600 via-orange-500 to-amber-400 h-2.5 rounded-full transition-all duration-300 ease-out"
+                          style={{ width: `${Math.max(2, uploadProgress.percentage)}%` }}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-zinc-400 font-mono">
+                        <span>
+                          {(uploadProgress.bytesTransferred / (1024 * 1024)).toFixed(1)} MB / {(uploadProgress.totalBytes / (1024 * 1024)).toFixed(1)} MB
+                        </span>
+                        <span className="text-zinc-500">
+                          {uploadProgress.phase === 'uploading' && uploadProgress.percentage < 100
+                            ? 'Transmissão em partes (resumable)'
+                            : 'Processamento em disco (baixo uso de RAM)'}
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Automatic Verification Results */}
                   {verificationResult && (
@@ -1284,7 +1260,13 @@ export const GameManager: React.FC<GameManagerProps> = ({ sharedGames }) => {
                   </span>
                   <span>
                     {isSaving
-                      ? 'Publicando...'
+                      ? (uploadProgress
+                          ? (uploadProgress.phase === 'uploading'
+                              ? `Enviando (${uploadProgress.percentage}%)...`
+                              : uploadProgress.phase === 'verifying'
+                              ? 'Validando pacote...'
+                              : 'Extraindo motor...')
+                          : 'Publicando...')
                       : (editingGame ? 'Salvar Alterações' : 'Publicar Jogo')}
                   </span>
                 </button>

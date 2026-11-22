@@ -22,12 +22,12 @@ service firebase.storage {
         request.resource.size <= 15 * 1024 * 1024;
     }
 
-    // Game package validation (ZIP <= 100MB)
+    // Game package validation (ZIP <= 1GB, initial limit 500MB, architecture up to 1GB)
     function isZipFile() {
       return (
         request.resource.contentType.matches('application/(zip|x-zip-compressed|octet-stream)') ||
         request.resource.name.matches('.*\\.zip$')
-      ) && request.resource.size <= 100 * 1024 * 1024;
+      ) && request.resource.size <= 1024 * 1024 * 1024;
     }
 
     // Default catch-all deny
@@ -50,9 +50,9 @@ service firebase.storage {
       allow delete: if isPrimaryOwner();
     }
 
-    // Safe web game assets (HTML, CSS, JS, JSON, WASM, GLB, Audio, Fonts <= 100MB)
+    // Safe web game assets (HTML, CSS, JS, JSON, WASM, GLB, Audio, Fonts <= 1GB)
     function isSafeGameAsset() {
-      return request.resource.size <= 100 * 1024 * 1024 &&
+      return request.resource.size <= 1024 * 1024 * 1024 &&
         request.resource.name.matches('.*\\.(html|htm|css|js|mjs|json|wasm|glb|gltf|bin|wav|mp3|ogg|m4a|woff|woff2|ttf|txt)$');
     }
 
@@ -60,6 +60,13 @@ service firebase.storage {
     match /games/{gameFile=**} {
       allow read: if true;
       allow write: if isPrimaryOwner() && (isZipFile() || isImageFile() || isSafeGameAsset());
+      allow delete: if isPrimaryOwner();
+    }
+
+    // Staged resumable uploads for large packages (up to 1GB)
+    match /uploads/{uploadFile=**} {
+      allow read: if isPrimaryOwner();
+      allow write: if isPrimaryOwner() && (isZipFile() || isSafeGameAsset());
       allow delete: if isPrimaryOwner();
     }
   }

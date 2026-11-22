@@ -68,8 +68,8 @@ const Navbar = () => {
   }, []);
 
   return (
-    <nav className="fixed top-0 w-full bg-blue-900/95 backdrop-blur-md z-50 border-b border-blue-800">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between">
+    <nav className="fixed top-0 w-full bg-blue-900/95 backdrop-blur-md z-50">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between relative z-10">
         <a href="#" className="text-white font-black text-base sm:text-xl tracking-tight flex items-center gap-2 sm:gap-2.5 group shrink-0">
           <div className="w-8 h-8 sm:w-9 sm:h-9 bg-white rounded-xl shadow-md flex items-center justify-center transition-transform group-hover:scale-105 border border-slate-100 shrink-0">
             <svg viewBox="0 0 32 32" className="w-6 h-6 sm:w-7 sm:h-7" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -132,7 +132,7 @@ const Navbar = () => {
 
       {/* Mobile Menu Dropdown */}
       {isOpen && (
-        <div className="md:hidden border-t border-blue-800 bg-blue-900/98 backdrop-blur-lg px-5 py-5 space-y-3 shadow-2xl animate-in slide-in-from-top-2 duration-200">
+        <div className="md:hidden border-t border-blue-800 bg-blue-900/98 backdrop-blur-lg px-5 py-5 space-y-3 shadow-2xl animate-in slide-in-from-top-2 duration-200 relative z-10">
           <a href="#destaques" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-cyan-300 hover:bg-blue-800 font-semibold text-base transition-colors">Destaques</a>
           <a href="#principais" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Principais</a>
           <a href="#jogos" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Jogos</a>
@@ -145,6 +145,32 @@ const Navbar = () => {
           </a>
         </div>
       )}
+
+      {/* SVG Neon Curved Outline (Capsule / Pill Badge framing navbar items) */}
+      <div className="absolute inset-x-0 top-2 bottom-2 mx-auto max-w-7xl px-4 sm:px-6 pointer-events-none z-0">
+        <svg 
+          className="w-full h-full" 
+          viewBox="0 0 1200 64" 
+          fill="none" 
+          preserveAspectRatio="none"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path 
+            d="M 32 4 
+               L 1168 4 
+               Q 1192 4, 1192 32 
+               Q 1192 60, 1168 60 
+               C 900 66, 600 54, 32 60 
+               Q 8 60, 8 32 
+               Q 8 4, 32 4" 
+            stroke="#38BDF8" 
+            strokeWidth="3.5" 
+            strokeLinecap="round" 
+            strokeLinejoin="round"
+            style={{ filter: 'drop-shadow(0 0 8px rgba(56, 189, 248, 0.9))' }}
+          />
+        </svg>
+      </div>
     </nav>
   );
 };

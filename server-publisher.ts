@@ -3,12 +3,16 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
+import yauzl from 'yauzl';
 
-export const MAX_ZIP_SIZE_BYTES = 100 * 1024 * 1024; // 100 MB
-export const MAX_ZIP_ENTRIES = 5000;
-export const MAX_UNCOMPRESSED_BYTES = 250 * 1024 * 1024; // 250 MB
+export const INITIAL_MAX_ZIP_SIZE_BYTES = 500 * 1024 * 1024; // 500 MB
+export const MAX_ZIP_SIZE_BYTES = 1024 * 1024 * 1024; // 1 GB (Architectural capacity)
+export const ACTIVE_MAX_ZIP_SIZE_BYTES =
+  Number(process.env.MAX_ZIP_SIZE_BYTES) || INITIAL_MAX_ZIP_SIZE_BYTES; // 500 MB default, allows up to 1 GB
+export const MAX_ZIP_ENTRIES = 50000;
+export const MAX_UNCOMPRESSED_BYTES = 2500 * 1024 * 1024; // 2.5 GB safe limit for 1GB archives
 export const MAX_COMPRESSION_RATIO = 100;
-export const MAX_INDEX_HTML_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_INDEX_HTML_BYTES = 15 * 1024 * 1024; // 15 MB
 
 const DANGEROUS_EXTENSIONS = [
   '.exe',
@@ -440,354 +444,436 @@ function safelyDecompressEntry(
   return actualData;
 }
 
-export function inspectGameZip(zipPath: string, fileSize: number): ZipInspectionResult {
-  if (fileSize > MAX_ZIP_SIZE_BYTES) {
-    throw new PublishError(
-      `O arquivo ZIP excede o limite máximo de ${Math.round(MAX_ZIP_SIZE_BYTES / 1024 / 1024)} MB.`,
-      413,
-      'ZIP_TOO_LARGE'
-    );
-  }
-
-  let zip: AdmZip;
-  try {
-    zip = new AdmZip(zipPath);
-  } catch (err: any) {
-    throw new PublishError(
-      'Arquivo ZIP inválido ou corrompido. Verifique o arquivo e tente novamente.',
-      400,
-      'INVALID_ZIP',
-      err?.message
-    );
-  }
-
-  const entries = zip.getEntries();
-  if (entries.length === 0) {
-    return {
-      hasIndex: false,
-      hasPackageJson: false,
-      projectType: 'invalid',
-      projectTypeLabel: 'ZIP Vazio',
-      detectedRoot: null,
-      requiresBuild: false,
-      buildScript: null,
-      missingAssets: [],
-      dangerousFiles: [],
-      pathTraversalFiles: [],
-      duplicateFiles: [],
-      totalFiles: 0,
-      uncompressedSize: 0,
-      size: fileSize,
-      isApto: false,
-      errorMessage: 'O arquivo ZIP está vazio.',
-      warnings: [],
-    };
-  }
-
-  if (entries.length > MAX_ZIP_ENTRIES) {
-    throw new PublishError(
-      `O pacote ZIP contém arquivos demais (${entries.length}). Limite máximo: ${MAX_ZIP_ENTRIES}.`,
-      400,
-      'TOO_MANY_ENTRIES'
-    );
-  }
-
-  const pathTraversalFiles: string[] = [];
-  const dangerousFiles: string[] = [];
-  const duplicateFiles: string[] = [];
-  const warnings: string[] = [];
-  const seenRawPaths = new Set<string>();
-  const validFiles: { cleanPath: string; entry: AdmZip.IZipEntry; dataSize: number }[] = [];
-  let uncompressedSize = 0;
-
-  for (const entry of entries) {
-    const check = normalizeZipEntryPath(entry.entryName);
-    if (!check.valid) {
-      pathTraversalFiles.push(entry.entryName);
-      continue;
-    }
-
-    const specialMode = getSpecialUnixModeReason(entry);
-    if (specialMode) {
-      pathTraversalFiles.push(`${entry.entryName} (${specialMode})`);
-      continue;
-    }
-
-    if (shouldSkipPath(check.cleanPath)) {
-      continue;
-    }
-
-    if (entry.isDirectory) {
-      continue;
-    }
-
-    const lowerCleanPath = check.cleanPath.toLowerCase();
-    if (seenRawPaths.has(lowerCleanPath)) {
-      if (!duplicateFiles.includes(check.cleanPath) && duplicateFiles.length < 20) {
-        duplicateFiles.push(check.cleanPath);
+function readYauzlEntryStream(
+  zipfile: yauzl.ZipFile,
+  entry: yauzl.Entry,
+  maxBytes: number
+): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    zipfile.openReadStream(entry, (err, readStream) => {
+      if (err || !readStream) {
+        return reject(err || new PublishError(`Falha ao abrir stream de "${entry.fileName}"`, 400, 'STREAM_OPEN_FAILED'));
       }
-      continue;
+      const chunks: Buffer[] = [];
+      let total = 0;
+      readStream.on('data', (chunk: Buffer) => {
+        total += chunk.length;
+        if (total > maxBytes) {
+          readStream.destroy();
+          return reject(
+            new PublishError(
+              `O arquivo "${entry.fileName}" excede o limite máximo permitido de ${Math.round(maxBytes / 1024 / 1024)} MB.`,
+              400,
+              'ENTRY_TOO_LARGE'
+            )
+          );
+        }
+        chunks.push(chunk);
+      });
+      readStream.on('end', () => resolve(Buffer.concat(chunks)));
+      readStream.on('error', (sErr) => reject(new PublishError(`Erro ao ler "${entry.fileName}"`, 400, 'STREAM_READ_ERROR', sErr?.message)));
+    });
+  });
+}
+
+export function inspectGameZip(zipPath: string, fileSize: number): Promise<ZipInspectionResult> {
+  return new Promise((resolve, reject) => {
+    if (fileSize > MAX_ZIP_SIZE_BYTES) {
+      return reject(
+        new PublishError(
+          `O arquivo ZIP excede o limite máximo permitido de ${Math.round(MAX_ZIP_SIZE_BYTES / 1024 / 1024)} MB.`,
+          413,
+          'ZIP_TOO_LARGE'
+        )
+      );
     }
-    seenRawPaths.add(lowerCleanPath);
 
-    const remainingBudget = MAX_UNCOMPRESSED_BYTES - uncompressedSize;
-    const data = safelyDecompressEntry(entry, remainingBudget);
-    uncompressedSize += data.length;
-
-    if (isDangerousFile(check.cleanPath)) {
-      dangerousFiles.push(check.cleanPath);
-    }
-
-    validFiles.push({ cleanPath: check.cleanPath, entry, dataSize: data.length });
-  }
-
-  if (pathTraversalFiles.length > 0) {
-    return {
-      hasIndex: false,
-      hasPackageJson: false,
-      projectType: 'invalid',
-      projectTypeLabel: 'Pacote Bloqueado (Segurança)',
-      detectedRoot: null,
-      requiresBuild: false,
-      buildScript: null,
-      missingAssets: [],
-      dangerousFiles: [...dangerousFiles, ...pathTraversalFiles],
-      pathTraversalFiles,
-      duplicateFiles,
-      totalFiles: entries.length,
-      uncompressedSize,
-      size: fileSize,
-      isApto: false,
-      errorMessage: 'Caminhos maliciosos ou links simbólicos detectados no arquivo ZIP.',
-      warnings,
-    };
-  }
-
-  if (duplicateFiles.length > 0) {
-    return {
-      hasIndex: false,
-      hasPackageJson: false,
-      projectType: 'invalid',
-      projectTypeLabel: 'Arquivos Duplicados Detectados',
-      detectedRoot: null,
-      requiresBuild: false,
-      buildScript: null,
-      missingAssets: [],
-      dangerousFiles,
-      pathTraversalFiles,
-      duplicateFiles,
-      totalFiles: validFiles.length,
-      uncompressedSize,
-      size: fileSize,
-      isApto: false,
-      errorMessage: `O ZIP contém arquivos duplicados ou com conflito de maiúsculas/minúsculas: ${duplicateFiles.slice(0, 5).join(', ')}.`,
-      warnings,
-    };
-  }
-
-  const rawPaths = validFiles.map((f) => f.cleanPath);
-  const detectedRoot = detectSingleWrapperRoot(rawPaths);
-
-  const normalizedMap = new Map<string, AdmZip.IZipEntry>();
-  const normalizedLowerSet = new Set<string>();
-
-  for (const item of validFiles) {
-    const rel = stripRootPrefix(item.cleanPath, detectedRoot);
-    if (!rel) continue;
-    const relLower = rel.toLowerCase();
-    if (normalizedLowerSet.has(relLower)) {
-      if (!duplicateFiles.includes(rel) && duplicateFiles.length < 20) {
-        duplicateFiles.push(rel);
+    yauzl.open(zipPath, { lazyEntries: true, autoClose: true }, (err, zipfile) => {
+      if (err || !zipfile) {
+        return reject(
+          new PublishError(
+            'Arquivo ZIP inválido ou corrompido. Verifique o arquivo e tente novamente.',
+            400,
+            'INVALID_ZIP',
+            err?.message
+          )
+        );
       }
-      continue;
-    }
-    normalizedMap.set(rel, item.entry);
-    normalizedLowerSet.add(relLower);
-  }
 
-  if (duplicateFiles.length > 0) {
-    return {
-      hasIndex: false,
-      hasPackageJson: false,
-      projectType: 'invalid',
-      projectTypeLabel: 'Arquivos Duplicados Detectados',
-      detectedRoot,
-      requiresBuild: false,
-      buildScript: null,
-      missingAssets: [],
-      dangerousFiles,
-      pathTraversalFiles,
-      duplicateFiles,
-      totalFiles: validFiles.length,
-      uncompressedSize,
-      size: fileSize,
-      isApto: false,
-      errorMessage: `O ZIP contém arquivos duplicados após normalização: ${duplicateFiles.slice(0, 5).join(', ')}.`,
-      warnings,
-    };
-  }
+      if (zipfile.entryCount === 0) {
+        return resolve({
+          hasIndex: false,
+          hasPackageJson: false,
+          projectType: 'invalid',
+          projectTypeLabel: 'ZIP Vazio',
+          detectedRoot: null,
+          requiresBuild: false,
+          buildScript: null,
+          missingAssets: [],
+          dangerousFiles: [],
+          pathTraversalFiles: [],
+          duplicateFiles: [],
+          totalFiles: 0,
+          uncompressedSize: 0,
+          size: fileSize,
+          isApto: false,
+          errorMessage: 'O arquivo ZIP está vazio.',
+          warnings: [],
+        });
+      }
 
-  if (detectedRoot) {
-    warnings.push(`Pasta raiz "${detectedRoot}/" será normalizada automaticamente na publicação.`);
-  }
+      if (zipfile.entryCount > MAX_ZIP_ENTRIES) {
+        return reject(
+          new PublishError(
+            `O pacote ZIP contém arquivos demais (${zipfile.entryCount}). Limite máximo: ${MAX_ZIP_ENTRIES}.`,
+            400,
+            'TOO_MANY_ENTRIES'
+          )
+        );
+      }
 
-  const indexEntry =
-    normalizedMap.get('index.html') ||
-    Array.from(normalizedMap.entries()).find(([k]) => k.toLowerCase() === 'index.html')?.[1];
-  const pkgEntry =
-    normalizedMap.get('package.json') ||
-    Array.from(normalizedMap.entries()).find(([k]) => k.toLowerCase() === 'package.json')?.[1];
+      const pathTraversalFiles: string[] = [];
+      const dangerousFiles: string[] = [];
+      const duplicateFiles: string[] = [];
+      const warnings: string[] = [];
+      const seenRawPaths = new Set<string>();
+      const validFiles: { cleanPath: string; entry: yauzl.Entry; dataSize: number }[] = [];
+      let uncompressedSize = 0;
 
-  const hasIndex = Boolean(indexEntry);
-  const hasPackageJson = Boolean(pkgEntry);
+      zipfile.on('entry', (entry: yauzl.Entry) => {
+        const check = normalizeZipEntryPath(entry.fileName);
+        if (!check.valid) {
+          pathTraversalFiles.push(entry.fileName);
+          return zipfile.readEntry();
+        }
 
-  let parsedPkg: any = null;
-  let buildScript: string | null = null;
-  let hasBuildDep = false;
+        const unixMode = (entry.externalFileAttributes >>> 16) & 0o170000;
+        if (unixMode === 0o120000) {
+          pathTraversalFiles.push(`${entry.fileName} (Link simbólico bloqueado)`);
+          return zipfile.readEntry();
+        }
 
-  if (pkgEntry) {
-    try {
-      const pkgBuf = safelyDecompressEntry(pkgEntry, MAX_UNCOMPRESSED_BYTES);
-      parsedPkg = JSON.parse(pkgBuf.toString('utf8'));
-      buildScript = typeof parsedPkg?.scripts?.build === 'string' ? parsedPkg.scripts.build.trim() : null;
-      const allDeps = {
-        ...(parsedPkg?.dependencies || {}),
-        ...(parsedPkg?.devDependencies || {}),
-      };
-      hasBuildDep = BUILD_DEPENDENCY_MARKERS.some((dep) => dep in allDeps);
-    } catch (err: any) {
-      if (err instanceof PublishError) throw err;
-      return {
-        hasIndex,
-        hasPackageJson: true,
-        projectType: 'invalid',
-        projectTypeLabel: 'package.json Inválido',
-        detectedRoot,
-        requiresBuild: false,
-        buildScript: null,
-        missingAssets: [],
-        dangerousFiles,
-        pathTraversalFiles,
-        duplicateFiles,
-        totalFiles: validFiles.length,
-        uncompressedSize,
-        size: fileSize,
-        isApto: false,
-        errorMessage: 'O arquivo package.json do projeto não é um JSON válido.',
-        warnings,
-      };
-    }
-  }
+        if (shouldSkipPath(check.cleanPath)) {
+          return zipfile.readEntry();
+        }
 
-  const hasViteConfig = Array.from(normalizedLowerSet).some((p) =>
-    /^vite\.config\.(ts|js|mjs|mts|cjs)$/.test(p)
-  );
-  const hasTsOrJsxSource = Array.from(normalizedLowerSet).some(
-    (p) => p.startsWith('src/') && /\.(tsx|ts|jsx|js)$/.test(p)
-  );
-  const indexHtmlContent = indexEntry
-    ? safelyDecompressEntry(indexEntry, MAX_INDEX_HTML_BYTES).toString('utf8')
-    : '';
-  const htmlUsesSourceEntry = indexEntry ? htmlReferencesSourceModules(indexHtmlContent) : false;
+        if (/\/$/.test(entry.fileName)) {
+          return zipfile.readEntry();
+        }
 
-  const isBuildProject = Boolean(
-    hasPackageJson && (buildScript || hasBuildDep || hasViteConfig || hasTsOrJsxSource || htmlUsesSourceEntry)
-  );
+        const lowerCleanPath = check.cleanPath.toLowerCase();
+        if (seenRawPaths.has(lowerCleanPath)) {
+          if (!duplicateFiles.includes(check.cleanPath) && duplicateFiles.length < 20) {
+            duplicateFiles.push(check.cleanPath);
+          }
+          return zipfile.readEntry();
+        }
+        seenRawPaths.add(lowerCleanPath);
 
-  // Security Policy: Never execute npm install or npm run build on uploaded user ZIPs
-  if (isBuildProject) {
-    return {
-      hasIndex,
-      hasPackageJson: true,
-      projectType: 'react-vite',
-      projectTypeLabel: 'Projeto React / Vite (Requer Compilação Local)',
-      detectedRoot,
-      requiresBuild: true,
-      buildScript: buildScript || 'vite build',
-      missingAssets: [],
-      dangerousFiles,
-      pathTraversalFiles,
-      duplicateFiles,
-      totalFiles: validFiles.length,
-      uncompressedSize,
-      size: fileSize,
-      isApto: false,
-      errorMessage:
-        'Projetos React/Vite que exigem compilação não são compilados no servidor por segurança. Execute "npm run build" localmente e envie apenas o conteúdo compilado (pasta dist/ com index.html) em formato .ZIP.',
-      warnings,
-    };
-  }
+        const uncomp = Math.max(0, entry.uncompressedSize || 0);
+        uncompressedSize += uncomp;
 
-  if (hasIndex) {
-    if (htmlUsesSourceEntry) {
-      return {
-        hasIndex: true,
-        hasPackageJson,
-        projectType: 'invalid',
-        projectTypeLabel: 'Código-Fonte Não Compilado',
-        detectedRoot,
-        requiresBuild: true,
-        buildScript: null,
-        missingAssets: [],
-        dangerousFiles,
-        pathTraversalFiles,
-        duplicateFiles,
-        totalFiles: validFiles.length,
-        uncompressedSize,
-        size: fileSize,
-        isApto: false,
-        errorMessage:
-          'O index.html referencia código-fonte (/src/*.ts|tsx|jsx) que exige compilação. Compile o projeto localmente ("npm run build") e envie apenas a pasta compilada (dist/) em .ZIP.',
-        warnings,
-      };
-    }
+        if (uncompressedSize > MAX_UNCOMPRESSED_BYTES) {
+          zipfile.close();
+          return reject(
+            new PublishError(
+              `O conteúdo descompactado excede o limite de segurança de ${Math.round(MAX_UNCOMPRESSED_BYTES / 1024 / 1024)} MB.`,
+              400,
+              'UNCOMPRESSED_TOO_LARGE'
+            )
+          );
+        }
 
-    const missingAssets = findMissingHtmlAssets(indexHtmlContent, normalizedLowerSet);
-    const isClean = dangerousFiles.length === 0;
+        if (uncomp >= 1024 * 1024) {
+          const comp = Math.max(1, entry.compressedSize || 1);
+          const ratio = uncomp / comp;
+          if (ratio > MAX_COMPRESSION_RATIO) {
+            zipfile.close();
+            return reject(
+              new PublishError(
+                `Taxa de compressão suspeita (${Math.round(ratio)}x) detectada em "${entry.fileName}".`,
+                400,
+                'ZIP_BOMB_DETECTED'
+              )
+            );
+          }
+        }
 
-    return {
-      hasIndex: true,
-      hasPackageJson,
-      projectType: 'html5',
-      projectTypeLabel: 'Jogo HTML5 Pronto (Publicação Direta)',
-      detectedRoot,
-      requiresBuild: false,
-      buildScript: null,
-      missingAssets,
-      dangerousFiles,
-      pathTraversalFiles,
-      duplicateFiles,
-      totalFiles: validFiles.length,
-      uncompressedSize,
-      size: fileSize,
-      isApto: isClean,
-      errorMessage: isClean
-        ? undefined
-        : `Arquivos potencialmente perigosos detectados no ZIP: ${dangerousFiles.slice(0, 5).join(', ')}.`,
-      warnings,
-    };
-  }
+        if (isDangerousFile(check.cleanPath)) {
+          dangerousFiles.push(check.cleanPath);
+        }
 
-  return {
-    hasIndex: false,
-    hasPackageJson,
-    projectType: 'invalid',
-    projectTypeLabel: 'Estrutura Inválida',
-    detectedRoot,
-    requiresBuild: false,
-    buildScript: null,
-    missingAssets: [],
-    dangerousFiles,
-    pathTraversalFiles,
-    duplicateFiles,
-    totalFiles: validFiles.length,
-    uncompressedSize,
-    size: fileSize,
-    isApto: false,
-    errorMessage:
-      'O ZIP deve conter um arquivo index.html na raiz de um jogo HTML5 já compilado e seus recursos.',
-    warnings,
-  };
+        validFiles.push({ cleanPath: check.cleanPath, entry, dataSize: uncomp });
+        zipfile.readEntry();
+      });
+
+      zipfile.on('end', async () => {
+        try {
+          if (pathTraversalFiles.length > 0) {
+            return resolve({
+              hasIndex: false,
+              hasPackageJson: false,
+              projectType: 'invalid',
+              projectTypeLabel: 'Pacote Bloqueado (Segurança)',
+              detectedRoot: null,
+              requiresBuild: false,
+              buildScript: null,
+              missingAssets: [],
+              dangerousFiles: [...dangerousFiles, ...pathTraversalFiles],
+              pathTraversalFiles,
+              duplicateFiles,
+              totalFiles: zipfile.entryCount,
+              uncompressedSize,
+              size: fileSize,
+              isApto: false,
+              errorMessage: 'Caminhos maliciosos ou links simbólicos detectados no arquivo ZIP.',
+              warnings,
+            });
+          }
+
+          if (duplicateFiles.length > 0) {
+            return resolve({
+              hasIndex: false,
+              hasPackageJson: false,
+              projectType: 'invalid',
+              projectTypeLabel: 'Arquivos Duplicados Detectados',
+              detectedRoot: null,
+              requiresBuild: false,
+              buildScript: null,
+              missingAssets: [],
+              dangerousFiles,
+              pathTraversalFiles,
+              duplicateFiles,
+              totalFiles: validFiles.length,
+              uncompressedSize,
+              size: fileSize,
+              isApto: false,
+              errorMessage: `O ZIP contém arquivos duplicados ou com conflito de maiúsculas/minúsculas: ${duplicateFiles.slice(0, 5).join(', ')}.`,
+              warnings,
+            });
+          }
+
+          const rawPaths = validFiles.map((f) => f.cleanPath);
+          const detectedRoot = detectSingleWrapperRoot(rawPaths);
+
+          const normalizedMap = new Map<string, yauzl.Entry>();
+          const normalizedLowerSet = new Set<string>();
+
+          for (const item of validFiles) {
+            const rel = stripRootPrefix(item.cleanPath, detectedRoot);
+            if (!rel) continue;
+            const relLower = rel.toLowerCase();
+            if (normalizedLowerSet.has(relLower)) {
+              if (!duplicateFiles.includes(rel) && duplicateFiles.length < 20) {
+                duplicateFiles.push(rel);
+              }
+              continue;
+            }
+            normalizedMap.set(rel, item.entry);
+            normalizedLowerSet.add(relLower);
+          }
+
+          if (duplicateFiles.length > 0) {
+            return resolve({
+              hasIndex: false,
+              hasPackageJson: false,
+              projectType: 'invalid',
+              projectTypeLabel: 'Arquivos Duplicados Detectados',
+              detectedRoot,
+              requiresBuild: false,
+              buildScript: null,
+              missingAssets: [],
+              dangerousFiles,
+              pathTraversalFiles,
+              duplicateFiles,
+              totalFiles: validFiles.length,
+              uncompressedSize,
+              size: fileSize,
+              isApto: false,
+              errorMessage: `O ZIP contém arquivos duplicados após normalização: ${duplicateFiles.slice(0, 5).join(', ')}.`,
+              warnings,
+            });
+          }
+
+          if (detectedRoot) {
+            warnings.push(`Pasta raiz "${detectedRoot}/" será normalizada automaticamente na publicação.`);
+          }
+
+          const indexEntry =
+            normalizedMap.get('index.html') ||
+            Array.from(normalizedMap.entries()).find(([k]) => k.toLowerCase() === 'index.html')?.[1];
+          const pkgEntry =
+            normalizedMap.get('package.json') ||
+            Array.from(normalizedMap.entries()).find(([k]) => k.toLowerCase() === 'package.json')?.[1];
+
+          const hasIndex = Boolean(indexEntry);
+          const hasPackageJson = Boolean(pkgEntry);
+
+          let parsedPkg: any = null;
+          let buildScript: string | null = null;
+          let hasBuildDep = false;
+
+          if (pkgEntry) {
+            try {
+              const pkgBuf = await readYauzlEntryStream(zipfile, pkgEntry, 2 * 1024 * 1024);
+              parsedPkg = JSON.parse(pkgBuf.toString('utf8'));
+              buildScript = typeof parsedPkg?.scripts?.build === 'string' ? parsedPkg.scripts.build.trim() : null;
+              const allDeps = {
+                ...(parsedPkg?.dependencies || {}),
+                ...(parsedPkg?.devDependencies || {}),
+              };
+              hasBuildDep = BUILD_DEPENDENCY_MARKERS.some((dep) => dep in allDeps);
+            } catch (err: any) {
+              if (err instanceof PublishError) throw err;
+              return resolve({
+                hasIndex,
+                hasPackageJson: true,
+                projectType: 'invalid',
+                projectTypeLabel: 'package.json Inválido',
+                detectedRoot,
+                requiresBuild: false,
+                buildScript: null,
+                missingAssets: [],
+                dangerousFiles,
+                pathTraversalFiles,
+                duplicateFiles,
+                totalFiles: validFiles.length,
+                uncompressedSize,
+                size: fileSize,
+                isApto: false,
+                errorMessage: 'O arquivo package.json do projeto não é um JSON válido.',
+                warnings,
+              });
+            }
+          }
+
+          const hasViteConfig = Array.from(normalizedLowerSet).some((p) =>
+            /^vite\.config\.(ts|js|mjs|mts|cjs)$/.test(p)
+          );
+          const hasTsOrJsxSource = Array.from(normalizedLowerSet).some(
+            (p) => p.startsWith('src/') && /\.(tsx|ts|jsx|js)$/.test(p)
+          );
+
+          let indexHtmlContent = '';
+          if (indexEntry) {
+            try {
+              const indexBuf = await readYauzlEntryStream(zipfile, indexEntry, MAX_INDEX_HTML_BYTES);
+              indexHtmlContent = indexBuf.toString('utf8');
+            } catch {
+              indexHtmlContent = '';
+            }
+          }
+          const htmlUsesSourceEntry = indexEntry ? htmlReferencesSourceModules(indexHtmlContent) : false;
+
+          const isBuildProject = Boolean(
+            hasPackageJson && (buildScript || hasBuildDep || hasViteConfig || hasTsOrJsxSource || htmlUsesSourceEntry)
+          );
+
+          if (isBuildProject) {
+            return resolve({
+              hasIndex,
+              hasPackageJson: true,
+              projectType: 'react-vite',
+              projectTypeLabel: 'Projeto React / Vite (Requer Compilação Local)',
+              detectedRoot,
+              requiresBuild: true,
+              buildScript: buildScript || 'vite build',
+              missingAssets: [],
+              dangerousFiles,
+              pathTraversalFiles,
+              duplicateFiles,
+              totalFiles: validFiles.length,
+              uncompressedSize,
+              size: fileSize,
+              isApto: false,
+              errorMessage:
+                'Projetos React/Vite que exigem compilação não são compilados no servidor por segurança. Execute "npm run build" localmente e envie apenas o conteúdo compilado (pasta dist/ com index.html) em formato .ZIP.',
+              warnings,
+            });
+          }
+
+          if (hasIndex) {
+            if (htmlUsesSourceEntry) {
+              return resolve({
+                hasIndex: true,
+                hasPackageJson,
+                projectType: 'invalid',
+                projectTypeLabel: 'Código-Fonte Não Compilado',
+                detectedRoot,
+                requiresBuild: true,
+                buildScript: null,
+                missingAssets: [],
+                dangerousFiles,
+                pathTraversalFiles,
+                duplicateFiles,
+                totalFiles: validFiles.length,
+                uncompressedSize,
+                size: fileSize,
+                isApto: false,
+                errorMessage:
+                  'O index.html referencia código-fonte (/src/*.ts|tsx|jsx) que exige compilação. Compile o projeto localmente ("npm run build") e envie apenas a pasta compilada (dist/) em .ZIP.',
+                warnings,
+              });
+            }
+
+            const missingAssets = findMissingHtmlAssets(indexHtmlContent, normalizedLowerSet);
+            const isClean = dangerousFiles.length === 0;
+
+            return resolve({
+              hasIndex: true,
+              hasPackageJson,
+              projectType: 'html5',
+              projectTypeLabel: 'Jogo HTML5 Pronto (Publicação Direta)',
+              detectedRoot,
+              requiresBuild: false,
+              buildScript: null,
+              missingAssets,
+              dangerousFiles,
+              pathTraversalFiles,
+              duplicateFiles,
+              totalFiles: validFiles.length,
+              uncompressedSize,
+              size: fileSize,
+              isApto: isClean,
+              errorMessage: isClean
+                ? undefined
+                : `Arquivos potencialmente perigosos detectados no ZIP: ${dangerousFiles.slice(0, 5).join(', ')}.`,
+              warnings,
+            });
+          }
+
+          return resolve({
+            hasIndex: false,
+            hasPackageJson,
+            projectType: 'invalid',
+            projectTypeLabel: 'Estrutura Inválida',
+            detectedRoot,
+            requiresBuild: false,
+            buildScript: null,
+            missingAssets: [],
+            dangerousFiles,
+            pathTraversalFiles,
+            duplicateFiles,
+            totalFiles: validFiles.length,
+            uncompressedSize,
+            size: fileSize,
+            isApto: false,
+            errorMessage:
+              'O ZIP deve conter um arquivo index.html na raiz de um jogo HTML5 já compilado e seus recursos.',
+            warnings,
+          });
+        } catch (err: any) {
+          reject(err);
+        }
+      });
+
+      zipfile.on('error', (err) => {
+        reject(new PublishError('Erro ao ler pacote ZIP.', 400, 'ZIP_READ_ERROR', err?.message));
+      });
+
+      zipfile.readEntry();
+    });
+  });
 }
 
 function assertNoSymlinkInTargetHierarchy(resolvedRoot: string, destPath: string): void {
@@ -814,78 +900,181 @@ export function safeExtractZip(
   zipPath: string,
   targetDir: string,
   stripPrefix: string | null = null
-): { extractedFiles: number; uncompressedBytes: number } {
-  const zip = new AdmZip(zipPath);
-  const entries = zip.getEntries();
+): Promise<{ extractedFiles: number; uncompressedBytes: number }> {
+  return new Promise((resolve, reject) => {
+    yauzl.open(zipPath, { lazyEntries: true, autoClose: true }, (err, zipfile) => {
+      if (err || !zipfile) {
+        return reject(
+          new PublishError('Falha ao abrir pacote ZIP.', 400, 'INVALID_ZIP', err?.message)
+        );
+      }
 
-  if (entries.length > MAX_ZIP_ENTRIES) {
-    throw new PublishError(
-      `O pacote ZIP excede o limite de ${MAX_ZIP_ENTRIES} arquivos.`,
-      400,
-      'TOO_MANY_ENTRIES'
-    );
-  }
+      if (zipfile.entryCount > MAX_ZIP_ENTRIES) {
+        zipfile.close();
+        return reject(
+          new PublishError(
+            `O pacote ZIP excede o limite de ${MAX_ZIP_ENTRIES} arquivos.`,
+            400,
+            'TOO_MANY_ENTRIES'
+          )
+        );
+      }
 
-  const resolvedRoot = path.resolve(targetDir);
-  fs.mkdirSync(resolvedRoot, { recursive: true });
+      const resolvedRoot = path.resolve(targetDir);
+      fs.mkdirSync(resolvedRoot, { recursive: true });
 
-  const seenPaths = new Set<string>();
-  let extractedFiles = 0;
-  let uncompressedBytes = 0;
+      const seenPaths = new Set<string>();
+      let extractedFiles = 0;
+      let uncompressedBytes = 0;
 
-  for (const entry of entries) {
-    const check = normalizeZipEntryPath(entry.entryName);
-    if (!check.valid) {
-      throw new PublishError(`Caminho bloqueado por segurança: ${entry.entryName}`, 400, 'PATH_TRAVERSAL');
-    }
+      const readNext = () => {
+        zipfile.readEntry();
+      };
 
-    const specialMode = getSpecialUnixModeReason(entry);
-    if (specialMode) {
-      throw new PublishError(
-        `Entrada bloqueada por segurança (${specialMode}): ${entry.entryName}`,
-        400,
-        'SYMLINK_BLOCKED'
-      );
-    }
+      zipfile.on('entry', (entry: yauzl.Entry) => {
+        const check = normalizeZipEntryPath(entry.fileName);
+        if (!check.valid) {
+          zipfile.close();
+          return reject(
+            new PublishError(`Caminho bloqueado por segurança: ${entry.fileName}`, 400, 'PATH_TRAVERSAL')
+          );
+        }
 
-    if (shouldSkipPath(check.cleanPath) || entry.isDirectory) {
-      continue;
-    }
+        const unixMode = (entry.externalFileAttributes >>> 16) & 0o170000;
+        if (unixMode === 0o120000) {
+          zipfile.close();
+          return reject(
+            new PublishError(
+              `Entrada bloqueada por segurança (Link simbólico bloqueado): ${entry.fileName}`,
+              400,
+              'SYMLINK_BLOCKED'
+            )
+          );
+        }
 
-    const relPath = stripRootPrefix(check.cleanPath, stripPrefix);
-    if (!relPath) continue;
+        if (shouldSkipPath(check.cleanPath) || /\/$/.test(entry.fileName)) {
+          return readNext();
+        }
 
-    const lowerRel = relPath.toLowerCase();
-    if (seenPaths.has(lowerRel)) {
-      throw new PublishError(`Arquivo duplicado bloqueado por segurança: ${relPath}`, 400, 'DUPLICATE_FILES');
-    }
-    seenPaths.add(lowerRel);
+        const relPath = stripRootPrefix(check.cleanPath, stripPrefix);
+        if (!relPath) return readNext();
 
-    if (isDangerousFile(relPath)) {
-      throw new PublishError(`Tipo de arquivo proibido: ${relPath}`, 400, 'DANGEROUS_FILE');
-    }
+        const lowerRel = relPath.toLowerCase();
+        if (seenPaths.has(lowerRel)) {
+          zipfile.close();
+          return reject(
+            new PublishError(`Arquivo duplicado bloqueado por segurança: ${relPath}`, 400, 'DUPLICATE_FILES')
+          );
+        }
+        seenPaths.add(lowerRel);
 
-    const destPath = path.resolve(resolvedRoot, relPath);
-    if (destPath !== resolvedRoot && !destPath.startsWith(resolvedRoot + path.sep)) {
-      throw new PublishError(`Tentativa de escrita fora da pasta isolada: ${relPath}`, 400, 'PATH_TRAVERSAL');
-    }
+        if (isDangerousFile(relPath)) {
+          zipfile.close();
+          return reject(
+            new PublishError(`Tipo de arquivo proibido: ${relPath}`, 400, 'DANGEROUS_FILE')
+          );
+        }
 
-    const remainingBudget = MAX_UNCOMPRESSED_BYTES - uncompressedBytes;
-    const data = safelyDecompressEntry(entry, remainingBudget);
-    uncompressedBytes += data.length;
+        const destPath = path.resolve(resolvedRoot, relPath);
+        if (destPath !== resolvedRoot && !destPath.startsWith(resolvedRoot + path.sep)) {
+          zipfile.close();
+          return reject(
+            new PublishError(`Tentativa de escrita fora da pasta isolada: ${relPath}`, 400, 'PATH_TRAVERSAL')
+          );
+        }
 
-    assertNoSymlinkInTargetHierarchy(resolvedRoot, destPath);
-    fs.mkdirSync(path.dirname(destPath), { recursive: true });
-    fs.writeFileSync(destPath, data);
-    extractedFiles++;
-  }
+        try {
+          assertNoSymlinkInTargetHierarchy(resolvedRoot, destPath);
+          fs.mkdirSync(path.dirname(destPath), { recursive: true });
+        } catch (dirErr: any) {
+          zipfile.close();
+          return reject(dirErr);
+        }
 
-  return { extractedFiles, uncompressedBytes };
+        zipfile.openReadStream(entry, (streamErr, readStream) => {
+          if (streamErr || !readStream) {
+            zipfile.close();
+            return reject(
+              new PublishError(
+                `Falha ao descompactar "${entry.fileName}".`,
+                400,
+                'EXTRACT_FAILED',
+                streamErr?.message
+              )
+            );
+          }
+
+          const outStream = fs.createWriteStream(destPath);
+
+          readStream.on('data', (chunk: Buffer) => {
+            uncompressedBytes += chunk.length;
+            if (uncompressedBytes > MAX_UNCOMPRESSED_BYTES) {
+              readStream.destroy();
+              outStream.destroy();
+              zipfile.close();
+              return reject(
+                new PublishError(
+                  `O conteúdo descompactado excede o limite de segurança de ${Math.round(MAX_UNCOMPRESSED_BYTES / 1024 / 1024)} MB.`,
+                  400,
+                  'UNCOMPRESSED_TOO_LARGE'
+                )
+              );
+            }
+          });
+
+          readStream.on('error', (rErr) => {
+            outStream.destroy();
+            zipfile.close();
+            reject(
+              new PublishError(
+                `Erro de descompressão em "${entry.fileName}".`,
+                400,
+                'DECOMPRESS_ERROR',
+                rErr?.message
+              )
+            );
+          });
+
+          outStream.on('error', (wErr) => {
+            readStream.destroy();
+            zipfile.close();
+            reject(
+              new PublishError(
+                `Erro de escrita em "${relPath}".`,
+                500,
+                'WRITE_ERROR',
+                wErr?.message
+              )
+            );
+          });
+
+          outStream.on('finish', () => {
+            extractedFiles++;
+            readNext();
+          });
+
+          readStream.pipe(outStream);
+        });
+      });
+
+      zipfile.on('end', () => {
+        resolve({ extractedFiles, uncompressedBytes });
+      });
+
+      zipfile.on('error', (err) => {
+        reject(
+          new PublishError('Erro geral ao descompactar pacote ZIP.', 400, 'EXTRACT_ERROR', err?.message)
+        );
+      });
+
+      zipfile.readEntry();
+    });
+  });
 }
 
-function rewriteRootRelativeAssetsInIndexHtml(outputDir: string): void {
+function rewriteRootRelativeAssetsInIndexHtml(outputDir: string): boolean {
   const indexPath = path.join(outputDir, 'index.html');
-  if (!fs.existsSync(indexPath)) return;
+  if (!fs.existsSync(indexPath)) return false;
 
   const html = fs.readFileSync(indexPath, 'utf8');
   const updated = html.replace(
@@ -904,7 +1093,9 @@ function rewriteRootRelativeAssetsInIndexHtml(outputDir: string): void {
 
   if (updated !== html) {
     fs.writeFileSync(indexPath, updated, 'utf8');
+    return true;
   }
+  return false;
 }
 
 function createZipFromDirectory(sourceDir: string, outZipPath: string): void {
@@ -1108,7 +1299,7 @@ export async function publishGameZip(options: {
   let createdLocalBackup = false;
 
   try {
-    const inspection = inspectGameZip(zipPath, fileSize);
+    const inspection = await inspectGameZip(zipPath, fileSize);
     if (!inspection.isApto) {
       const code =
         inspection.projectType === 'react-vite' || inspection.requiresBuild
@@ -1148,8 +1339,8 @@ export async function publishGameZip(options: {
       iframeUrl: `/games/${slug}/index.html`,
     });
 
-    // 1. Extract validated HTML5 ZIP into isolated temporary directory
-    safeExtractZip(zipPath, extractDir, inspection.detectedRoot);
+    // 1. Extract validated HTML5 ZIP into isolated temporary directory (stream-based with yauzl)
+    await safeExtractZip(zipPath, extractDir, inspection.detectedRoot);
 
     // 2. Verify final index.html exists at root
     const finalIndexPath = path.join(extractDir, 'index.html');
@@ -1162,10 +1353,15 @@ export async function publishGameZip(options: {
     }
 
     // 3. Normalize root-relative asset paths (/assets/...) for subpath iframe serving (/games/<slug>/)
-    rewriteRootRelativeAssetsInIndexHtml(extractDir);
+    const indexModified = rewriteRootRelativeAssetsInIndexHtml(extractDir);
 
     // 4. Create clean normalized ZIP for Firebase Storage persistence
-    createZipFromDirectory(extractDir, compiledZipPath);
+    // If no root wrapper was stripped and index was unmodified, reuse original zip directly without re-compression
+    if (!inspection.detectedRoot && !indexModified && fs.existsSync(zipPath)) {
+      fs.copyFileSync(zipPath, compiledZipPath);
+    } else {
+      createZipFromDirectory(extractDir, compiledZipPath);
+    }
 
     // 5. Prepare local staging directory without touching any existing published version yet
     removeDirectorySafely(stagingDest);
