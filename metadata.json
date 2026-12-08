@@ -1,6 +1,6 @@
 {
   "name": "COBRA GAMES JR",
-  "description": "A COBRA GAMES JR é uma editora de jogos casuais para dispositivos móveis, sediada no Brasil.",
+  "description": "Jogue online grátis no navegador ou baixe no celular. A COBRA GAMES JR é uma editora brasileira de jogos casuais, arcade, ação e corrida 3D.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"

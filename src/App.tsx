@@ -22,6 +22,7 @@ import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from './lib/firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameShareButtons } from './components/GameShareButtons';
+import { SiteDescriptionSection } from './components/SiteDescriptionSection';
 import { CatalogService, type PublicGameItem } from './services/catalogService';
 
 // Global error listener to capture non-React fatal errors with sensitive data sanitization
@@ -110,6 +111,7 @@ const Navbar = () => {
           <a href="#destaques" className="text-cyan-300 hover:text-white font-medium transition-colors text-sm lg:text-base">Destaques</a>
           <a href="#principais" className="text-blue-100 hover:text-white font-medium transition-colors text-sm lg:text-base">Principais</a>
           <a href="#jogos" className="text-blue-100 hover:text-white font-medium transition-colors text-sm lg:text-base">Jogos</a>
+          <a href="#sobre" className="text-blue-100 hover:text-white font-medium transition-colors text-sm lg:text-base">Sobre</a>
 
           <AdminButton />
           <a href="#contatos" className="bg-white hover:bg-blue-50 text-blue-900 rounded-full px-5 py-2.5 font-bold transition-colors text-sm lg:text-base">
@@ -136,6 +138,7 @@ const Navbar = () => {
           <a href="#destaques" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-cyan-300 hover:bg-blue-800 font-semibold text-base transition-colors">Destaques</a>
           <a href="#principais" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Principais</a>
           <a href="#jogos" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Jogos</a>
+          <a href="#sobre" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Sobre</a>
           <a href="#contatos" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Contatos</a>
           <div className="px-3 pt-1">
             <AdminButton />
@@ -748,7 +751,7 @@ const ContactAndFooter = ({
                 COBRA GAMES JR
               </div>
               <div className="text-slate-400 text-xs sm:text-sm leading-relaxed">
-                Jogos para celular que o mundo inteiro joga.
+                Editora brasileira de jogos casuais, arcade, ação e corrida 3D para celular e navegador.
               </div>
             </div>
             <div>
@@ -760,6 +763,7 @@ const ContactAndFooter = ({
             <div>
               <h4 className="text-white font-bold text-sm sm:text-base mb-3 sm:mb-4">Empresa</h4>
               <ul className="space-y-2 text-xs sm:text-sm text-slate-400">
+                <li><a href="#sobre" className="hover:text-blue-400 transition-colors inline-block py-1">Sobre o site</a></li>
                 <li><a href="#contatos" className="hover:text-blue-400 transition-colors inline-block py-1">Contatos</a></li>
                 <li><Link to="/admin/login" className="hover:text-orange-400 transition-colors opacity-60 hover:opacity-100 inline-block py-1">Painel do Proprietário</Link></li>
               </ul>
@@ -940,6 +944,7 @@ function Home() {
           activeCategory={selectedCategory} 
           setActiveCategory={setSelectedCategory} 
         />
+        <SiteDescriptionSection />
       </main>
 
 
