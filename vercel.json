@@ -17,6 +17,8 @@
   "rewrites": [
     { "source": "/cobra-pro-max", "destination": "/cobra-pro-max.html" },
     { "source": "/politica-privacidade", "destination": "/politica-privacidade.html" },
+    { "source": "/politica-privacidade-sub-surf", "destination": "/politica-privacidade-sub-surf.html" },
+    { "source": "/sub-surf/politica-privacidade", "destination": "/politica-privacidade-sub-surf.html" },
     { "source": "/politica-cookies", "destination": "/politica-cookies.html" },
     { "source": "/termos-de-uso", "destination": "/termos-de-uso.html" },
     { "source": "/kled-3d", "destination": "/kled-3d.html" },

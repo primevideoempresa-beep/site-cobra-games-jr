@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de Privacidade – Sub Surf – Cobra Games Jr</title>
+  <meta name="description" content="Política de Privacidade oficial do aplicativo Sub Surf – Cobra Games Jr (com.cobragamesjr.subsurf), em conformidade com a LGPD, GDPR e Políticas do Google Play." />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:site_name" content="COBRA GAMES JR" />
+  <meta property="og:title" content="Política de Privacidade – Sub Surf – Cobra Games Jr" />
+  <meta property="og:description" content="Saiba como o aplicativo Sub Surf – Cobra Games Jr (com.cobragamesjr.subsurf) trata, armazena e protege seus dados pessoais em conformidade com a LGPD e o GDPR." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #F8FAFC;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F1F5F9;
+      --ink-primary: #0F172A;
+      --ink-body: #334155;
+      --ink-muted: #64748B;
+      --border-hairline: #E2E8F0;
+      --accent: #1E3A8A;
+      --accent-hover: #172554;
+      --accent-soft: #EFF6FF;
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-canvas);
+      color: var(--ink-body);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.7;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+      transition: color 160ms ease, opacity 160ms ease;
+    }
+
+    a:hover {
+      color: var(--accent-hover);
+      text-decoration: underline;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.875em;
+      background-color: var(--bg-subtle);
+      color: var(--ink-primary);
+      padding: 0.125rem 0.375rem;
+      border-radius: 4px;
+    }
+
+    /* Top Bar - Clean 3-zone contract */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background-color: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      text-decoration: none;
+    }
+
+    .brand:hover {
+      text-decoration: none;
+      color: var(--accent);
+    }
+
+    .topnav {
+      display: none;
+      align-items: center;
+      gap: 24px;
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+
+    .topnav a {
+      color: var(--ink-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+      text-decoration: none;
+    }
+
+    .topnav a:hover {
+      color: var(--ink-primary);
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+
+    .topbar-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 16px;
+      min-height: 40px;
+      background-color: var(--accent);
+      color: #FFFFFF;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      text-decoration: none;
+    }
+
+    .topbar-cta:hover {
+      background-color: var(--accent-hover);
+      color: #FFFFFF;
+      text-decoration: none;
+    }
+
+    /* Document Header */
+    .doc-hero {
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 56px 24px 48px;
+    }
+
+    .doc-hero-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    .doc-meta-line {
+      font-size: 0.8125rem;
+      color: var(--ink-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .doc-title {
+      margin: 0 0 16px;
+      font-size: clamp(1.875rem, 3.6vw, 2.75rem);
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      color: var(--ink-primary);
+      max-width: 24ch;
+      text-wrap: balance;
+    }
+
+    .doc-lead {
+      margin: 0 0 32px;
+      max-width: 72ch;
+      font-size: 1rem;
+      color: var(--ink-body);
+    }
+
+    /* Editorial Definition Grid */
+    .accession-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0;
+      border-top: 1px solid var(--border-hairline);
+      border-bottom: 1px solid var(--border-hairline);
+      margin: 0 0 24px;
+    }
+
+    .accession-item {
+      padding: 16px 16px 16px 0;
+    }
+
+    .accession-item dt {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+
+    .accession-item dd {
+      margin: 0;
+      font-size: 0.9375rem;
+      font-weight: 600;
+      color: var(--ink-primary);
+      word-break: break-word;
+    }
+
+    .accession-item dd code {
+      font-weight: 500;
+      font-size: 0.8125rem;
+    }
+
+    .doc-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .btn-secondary {
+      appearance: none;
+      border: 1px solid var(--border-hairline);
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 0.875rem;
+      font-weight: 600;
+      padding: 10px 16px;
+      min-height: 44px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background-color 160ms ease, border-color 160ms ease;
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--bg-subtle);
+      border-color: #CBD5E1;
+    }
+
+    .btn-secondary:focus-visible,
+    .topbar-cta:focus-visible,
+    a:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Main Asymmetric Reading Layout */
+    .layout-container {
+      max-width: 1120px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 48px;
+      flex: 1;
+    }
+
+    .toc-aside {
+      display: none;
+    }
+
+    .toc-sticky {
+      position: sticky;
+      top: 96px;
+    }
+
+    .toc-heading {
+      font-size: 0.8125rem;
+      font-weight: 700;
+      color: var(--ink-primary);
+      margin: 0 0 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .toc-list a {
+      display: block;
+      padding: 6px 0;
+      font-size: 0.875rem;
+      color: var(--ink-muted);
+      line-height: 1.4;
+    }
+
+    .toc-list a:hover {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    .toc-num {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      margin-right: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Document Article */
+    .policy-article {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 32px 24px;
+      max-width: 780px;
+      width: 100%;
+    }
+
+    .summary-box {
+      background-color: var(--accent-soft);
+      border: 1px solid #DBEAFE;
+      border-radius: 10px;
+      padding: 24px;
+      margin-bottom: 40px;
+    }
+
+    .summary-box h2 {
+      margin: 0 0 12px;
+      font-size: 1.0625rem;
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+
+    .summary-box ul {
+      margin: 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.9375rem;
+      color: var(--ink-body);
+    }
+
+    .policy-section {
+      padding-top: 32px;
+      margin-top: 32px;
+      border-top: 1px solid var(--border-hairline);
+      scroll-margin-top: 88px;
+    }
+
+    .policy-section:first-of-type {
+      padding-top: 0;
+      margin-top: 0;
+      border-top: none;
+    }
+
+    .policy-section h2 {
+      margin: 0 0 14px;
+      font-size: 1.3125rem;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--ink-primary);
+      letter-spacing: -0.015em;
+    }
+
+    .policy-section p {
+      margin: 0 0 14px;
+      max-width: 70ch;
+    }
+
+    .policy-section p:last-child {
+      margin-bottom: 0;
+    }
+
+    .policy-list {
+      margin: 14px 0 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .policy-list li {
+      max-width: 68ch;
+    }
+
+    .policy-list strong {
+      color: var(--ink-primary);
+      font-weight: 600;
+    }
+
+    .negative-notice {
+      margin-top: 16px;
+      padding: 16px 20px;
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      font-size: 0.9375rem;
+      color: var(--ink-primary);
+      font-weight: 500;
+    }
+
+    .contact-panel {
+      margin-top: 20px;
+      padding: 20px 24px;
+      background-color: var(--bg-canvas);
+      border: 1px solid var(--border-hairline);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .contact-panel-label {
+      font-size: 0.8125rem;
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+
+    .contact-panel-email {
+      font-size: 1.0625rem;
+      font-weight: 700;
+      color: var(--accent);
+      word-break: break-all;
+    }
+
+    /* Footer */
+    .site-footer {
+      border-top: 1px solid var(--border-hairline);
+      background-color: var(--bg-surface);
+      padding: 28px 24px;
+      font-size: 0.875rem;
+      color: var(--ink-muted);
+    }
+
+    .footer-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      text-align: center;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      justify-content: center;
+    }
+
+    .footer-links a {
+      color: var(--ink-muted);
+    }
+
+    .footer-links a:hover {
+      color: var(--ink-primary);
+    }
+
+    @media (min-width: 768px) {
+      .topnav {
+        display: flex;
+      }
+
+      .policy-article {
+        padding: 48px;
+      }
+
+      .footer-inner {
+        flex-direction: row;
+        text-align: left;
+      }
+    }
+
+    @media (min-width: 1024px) {
+      .layout-container {
+        grid-template-columns: 240px minmax(0, 1fr);
+        align-items: start;
+      }
+
+      .toc-aside {
+        display: block;
+      }
+    }
+
+    @media print {
+      .topbar, .toc-aside, .doc-actions, .site-footer {
+        display: none !important;
+      }
+      body {
+        background-color: #FFFFFF;
+      }
+      .doc-hero, .policy-article {
+        border: none;
+        padding: 0;
+      }
+      .layout-container {
+        display: block;
+        padding: 16px 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand">COBRA GAMES JR</a>
+      <nav class="topnav" aria-label="Navegação do documento">
+        <a href="#resumo">Resumo</a>
+        <a href="#dados">Dados</a>
+        <a href="#permissoes">Permissões</a>
+        <a href="#direitos">Direitos</a>
+        <a href="#contato">Contato</a>
+      </nav>
+      <a href="/" class="topbar-cta">Voltar ao site</a>
+    </div>
+  </header>
+
+  <section class="doc-hero">
+    <div class="doc-hero-inner">
+      <div class="doc-meta-line">
+        <span>Cobra Games Jr</span>
+        <span aria-hidden="true">·</span>
+        <span>LGPD &amp; GDPR</span>
+        <span aria-hidden="true">·</span>
+        <span>Última atualização: 16 de dezembro de 2026</span>
+      </div>
+      <h1 class="doc-title">Política de Privacidade – Sub Surf – Cobra Games Jr</h1>
+      <p class="doc-lead">
+        A Cobra Games Jr valoriza a transparência e a proteção dos seus dados pessoais. Esta Política de Privacidade descreve de forma clara quais informações são coletadas, como são utilizadas, armazenadas e protegidas, e quais são os seus direitos ao utilizar o aplicativo <strong>Sub Surf – Cobra Games Jr</strong> (<code>com.cobragamesjr.subsurf</code>), em conformidade com a Lei Geral de Proteção de Dados (LGPD – Lei nº 13.709/2018), o Regulamento Geral sobre a Proteção de Dados (GDPR) e as Políticas do Programa para Desenvolvedores do Google Play.
+      </p>
+
+      <dl class="accession-grid">
+        <div class="accession-item">
+          <dt>Aplicativo</dt>
+          <dd>Sub Surf – Cobra Games Jr<br /><code>com.cobragamesjr.subsurf</code></dd>
+        </div>
+        <div class="accession-item">
+          <dt>Desenvolvedor / Controlador</dt>
+          <dd>Cobra Games Jr</dd>
+        </div>
+        <div class="accession-item">
+          <dt>Contato de Privacidade</dt>
+          <dd><a href="mailto:suporte@cobragamesjr.com">suporte@cobragamesjr.com</a></dd>
+        </div>
+        <div class="accession-item">
+          <dt>Última atualização</dt>
+          <dd>16 de dezembro de 2026</dd>
+        </div>
+      </dl>
+
+      <div class="doc-actions">
+        <button type="button" class="btn-secondary" id="copy-link-btn">
+          Copiar link desta política
+        </button>
+        <button type="button" class="btn-secondary" id="print-btn">
+          Imprimir ou salvar PDF
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <div class="layout-container">
+    <aside class="toc-aside" aria-label="Índice do documento">
+      <div class="toc-sticky">
+        <p class="toc-heading">Índice</p>
+        <ul class="toc-list">
+          <li><a href="#resumo"><span class="toc-num">00</span>Resumo Rápido</a></li>
+          <li><a href="#controlador"><span class="toc-num">01</span>Identificação do Controlador</a></li>
+          <li><a href="#dados"><span class="toc-num">02</span>Dados Coletados</a></li>
+          <li><a href="#finalidades"><span class="toc-num">03</span>Finalidades do Tratamento</a></li>
+          <li><a href="#permissoes"><span class="toc-num">04</span>Permissões do Android</a></li>
+          <li><a href="#terceiros"><span class="toc-num">05</span>Compartilhamento com Terceiros</a></li>
+          <li><a href="#seguranca"><span class="toc-num">06</span>Armazenamento e Retenção</a></li>
+          <li><a href="#criancas"><span class="toc-num">07</span>Crianças e Adolescentes</a></li>
+          <li><a href="#direitos"><span class="toc-num">08</span>Seus Direitos e Controles</a></li>
+          <li><a href="#internacional"><span class="toc-num">09</span>Transferência Internacional</a></li>
+          <li><a href="#contato"><span class="toc-num">10</span>Atualizações e Contato</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <main class="policy-article">
+      <section id="resumo" class="summary-box" aria-labelledby="resumo-title">
+        <h2 id="resumo-title">Resumo Rápido</h2>
+        <ul>
+          <li>Você pode jogar sem login no Modo visitante, mantendo todo o progresso salvo apenas no seu dispositivo.</li>
+          <li>Não vendemos seus dados pessoais nem coletamos dados bancários ou de cartão de crédito.</li>
+          <li>Você pode gerenciar consentimentos ou solicitar a exclusão da sua conta diretamente em Configurações dentro do aplicativo.</li>
+        </ul>
+      </section>
+
+      <section id="controlador" class="policy-section">
+        <h2>1. Identificação do Controlador</h2>
+        <p>
+          O controlador responsável pelo tratamento dos dados do aplicativo <strong>Sub Surf – Cobra Games Jr</strong> é a <strong>Cobra Games Jr</strong>.
+        </p>
+        <p>
+          Para dúvidas sobre privacidade, exercício de direitos de titulares de dados ou solicitações de pais/responsáveis legais, entre em contato pelo e-mail: <a href="mailto:suporte@cobragamesjr.com">suporte@cobragamesjr.com</a>.
+        </p>
+      </section>
+
+      <section id="dados" class="policy-section">
+        <h2>2. Dados Coletados e Como Funcionam</h2>
+        <p>
+          Coletamos apenas os dados estritamente necessários para operar o jogo, salvar seu progresso com segurança e oferecer recursos opcionais solicitados por você:
+        </p>
+        <ul class="policy-list">
+          <li>
+            <strong>Progresso e preferências locais (Modo Visitante):</strong> moedas, chaves, recordes, distância percorrida, missões diárias, caça-palavras, pranchas, melhorias, apelido, idioma, país/região, preferências de áudio/gráficos, ano de nascimento e escolhas de consentimento são armazenados localmente no dispositivo via Android DataStore.
+          </li>
+          <li>
+            <strong>Conta Google e sincronização em nuvem (opcional):</strong> ao optar por entrar com sua conta Google (via Jetpack Credential Manager e Firebase Authentication), tratamos seu identificador único de usuário (UID), nome de exibição e e-mail para autenticar sua conta e sincronizar seu perfil, histórico de partidas, registro de recompensas resgatadas, histórico de migração visitante-para-Google, versão de dados (<code>dataVersion</code>), identificador do último dispositivo sincronizado (<code>lastSyncDeviceId</code>) e hash SHA-256 de integridade (<code>integrityHash</code>) no Cloud Firestore.
+          </li>
+          <li>
+            <strong>Foto de perfil (opcional):</strong> caso escolha personalizar seu avatar com uma imagem, utilizamos exclusivamente o Seletor de Fotos nativo do Android (Photo Picker), sem solicitar permissão ampla de acesso à galeria ou arquivos. A imagem selecionada é salva localmente no armazenamento privado do aplicativo.
+          </li>
+          <li>
+            <strong>Notificações Push (opcional):</strong> se você ativar notificações e conceder a permissão do Android (<code>POST_NOTIFICATIONS</code>), registramos o token do Firebase Cloud Messaging (FCM), identificador da instalação, versão do app, nível de API do Android e suas preferências por categoria de alerta para enviar avisos autorizados.
+          </li>
+          <li>
+            <strong>Compras no aplicativo (Google Play Billing):</strong> compras e restaurações de itens digitais são processadas integralmente pela Google Play Store. Recebemos apenas identificadores de pedido, tokens de compra e status da transação para entrega e restauração dos itens; não temos acesso a números de cartão ou dados financeiros.
+          </li>
+          <li>
+            <strong>Atribuição de instalação e sinais de publicidade:</strong> consultamos uma única vez a API Google Play Install Referrer para registrar a origem de instalação (parâmetros de campanha como <code>utm_source</code> e <code>utm_medium</code>) localmente. Quando recursos de anúncios estiverem ativos e conforme suas configurações, o aplicativo pode consultar o ID de Publicidade do Google Play (<code>AD_ID</code>) e verificar a disponibilidade das APIs Android AdServices, respeitando sempre a opção &ldquo;Limitar rastreamento de anúncios&rdquo; do sistema e sua escolha de consentimento.
+          </li>
+          <li>
+            <strong>Desempenho técnico e conectividade:</strong> métricas locais de FPS, memória em uso, estado térmico do aparelho e status de conexão de rede são monitoradas no dispositivo para ajustar automaticamente o perfil gráfico 3D e verificar atualizações disponíveis.
+          </li>
+        </ul>
+      </section>
+
+      <section id="finalidades" class="policy-section">
+        <h2>3. Finalidades do Tratamento</h2>
+        <p>Utilizamos as informações coletadas exclusivamente para:</p>
+        <ul class="policy-list">
+          <li>Fornecer a experiência de jogo 3D, salvar recordes, moedas, chaves, missões e personalizações de perfil;</li>
+          <li>Sincronizar e restaurar o progresso entre dispositivos quando você conecta sua conta Google;</li>
+          <li>Prevenir fraudes, corrupção de dados e resgates duplicados de recompensas por meio de validações de integridade;</li>
+          <li>Validar e restaurar compras realizadas pela Google Play Store;</li>
+          <li>Enviar notificações push de novidades, missões, eventos ou manutenção somente mediante sua autorização;</li>
+          <li>Otimizar o desempenho gráfico, corrigir falhas e oferecer suporte técnico ao jogador;</li>
+          <li>Cumprir obrigações legais, regulatórias e políticas da Google Play.</li>
+        </ul>
+      </section>
+
+      <section id="permissoes" class="policy-section">
+        <h2>4. Permissões do Android</h2>
+        <p>O aplicativo declara apenas permissões compatíveis com suas funcionalidades reais:</p>
+        <ul class="policy-list">
+          <li><strong><code>INTERNET</code> e <code>ACCESS_NETWORK_STATE</code>:</strong> login Google, sincronização na nuvem, compras na Google Play, notificações e verificação de atualizações.</li>
+          <li><strong><code>POST_NOTIFICATIONS</code> (tempo de execução, opcional):</strong> envio de lembretes e alertas do jogo quando autorizado por você.</li>
+          <li><strong><code>VIBRATE</code>:</strong> feedback tátil durante corridas e interações (desativável nas Configurações).</li>
+          <li><strong><code>WAKE_LOCK</code>:</strong> estabilidade durante partidas e entrega confiável de mensagens FCM.</li>
+          <li><strong><code>com.android.vending.CHECK_LICENSE</code>:</strong> verificação de licença e integridade pela Google Play.</li>
+          <li><strong><code>AD_ID</code> e <code>ACCESS_ADSERVICES_*</code>:</strong> sinais de medição e publicidade em conformidade com o Google Play, sempre sujeitos ao seu consentimento e às limitações do Android.</li>
+        </ul>
+        <div class="negative-notice">
+          O aplicativo NÃO solicita acesso à câmera, microfone, localização GPS, lista de contatos, SMS, chamadas telefônicas nem armazenamento amplo de mídia.
+        </div>
+      </section>
+
+      <section id="terceiros" class="policy-section">
+        <h2>5. Compartilhamento com Terceiros</h2>
+        <p>
+          A Cobra Games Jr não vende, aluga nem comercializa dados pessoais de jogadores. Para operar os serviços de nuvem, distribuição e pagamento, podemos compartilhar dados estritamente necessários com:
+        </p>
+        <ul class="policy-list">
+          <li><strong>Google LLC / Firebase</strong> (Firebase Authentication, Cloud Firestore e Firebase Cloud Messaging);</li>
+          <li><strong>Google LLC / Serviços do Google Play</strong> (Faturamento do Google Play, Referência de Instalação do Google Play e Atualização de Aplicativos do Google Play);</li>
+          <li><strong>Autoridades públicas ou judiciais</strong>, exclusivamente quando exigido por lei ou ordem judicial válida.</li>
+        </ul>
+      </section>
+
+      <section id="seguranca" class="policy-section">
+        <h2>6. Armazenamento, Segurança e Retenção</h2>
+        <ul class="policy-list">
+          <li>Comunicação criptografada em trânsito via HTTPS/TLS (<code>usesCleartextTraffic="false"</code>).</li>
+          <li>Isolamento estrito por usuário (UID) nas regras de segurança do Cloud Firestore.</li>
+          <li>Verificação de integridade de progresso por checksum SHA-256 e controle otimista de versão.</li>
+          <li><strong>Retenção:</strong> dados locais permanecem no dispositivo até você apagá-los ou desinstalar o app; dados na nuvem são mantidos enquanto sua conta estiver ativa ou até que você solicite a exclusão, ressalvados prazos legais de guarda.</li>
+        </ul>
+      </section>
+
+      <section id="criancas" class="policy-section">
+        <h2>7. Privacidade de Crianças e Adolescentes</h2>
+        <p>
+          Respeitamos o Art. 14 da LGPD, a COPPA e a Política para Famílias do Google Play. O aplicativo disponibiliza a declaração de ano de nascimento nas Configurações para adequar o tratamento de privacidade e consentimento. Não coletamos intencionalmente dados pessoais de crianças sem o consentimento dos pais ou responsáveis legais. Pais ou responsáveis podem solicitar remoção imediata por e-mail: <a href="mailto:suporte@cobragamesjr.com">suporte@cobragamesjr.com</a>.
+        </p>
+      </section>
+
+      <section id="direitos" class="policy-section">
+        <h2>8. Seus Direitos e Controles no Aplicativo (LGPD e GDPR)</h2>
+        <p>
+          Você pode exercer seus direitos de acesso, correção, portabilidade, revogação de consentimento e exclusão a qualquer momento:
+        </p>
+        <ul class="policy-list">
+          <li><strong>Gerenciar ou retirar consentimento:</strong> Configurações &gt; Retirar Consentimento.</li>
+          <li><strong>Excluir conta e dados:</strong> Configurações &gt; Excluir minha conta ou enviando solicitação para <a href="mailto:suporte@cobragamesjr.com">suporte@cobragamesjr.com</a> com seu ID de Jogador.</li>
+          <li><strong>Notificações:</strong> Configurações &gt; Notificações ou configurações do sistema Android.</li>
+          <li><strong>ID de Publicidade:</strong> Configurações do Android &gt; Google &gt; Anúncios.</li>
+        </ul>
+      </section>
+
+      <section id="internacional" class="policy-section">
+        <h2>9. Transferência Internacional de Dados</h2>
+        <p>
+          Quando você utiliza recursos conectados à nuvem (sincronização Google ou notificações push), seus dados podem ser processados em servidores seguros do Google/Firebase fora do seu país de residência, com salvaguardas contratuais e técnicas compatíveis com a LGPD e o GDPR.
+        </p>
+      </section>
+
+      <section id="contato" class="policy-section">
+        <h2>10. Atualizações desta Política e Contato</h2>
+        <p>
+          Podemos atualizar esta Política de Privacidade periodicamente para refletir melhorias no jogo ou exigências legais. A data da última atualização estará sempre indicada no topo deste documento.
+        </p>
+        <div class="contact-panel">
+          <span class="contact-panel-label">Contato oficial de privacidade</span>
+          <a href="mailto:suporte@cobragamesjr.com" class="contact-panel-email">suporte@cobragamesjr.com</a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>© 2026 Cobra Games Jr. Todos os direitos reservados.</div>
+      <div class="footer-links">
+        <a href="/">Início</a>
+        <a href="/politica-privacidade.html">Política Geral</a>
+        <a href="/politica-cookies.html">Cookies</a>
+        <a href="/termos-de-uso.html">Termos de Uso</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var copyBtn = document.getElementById('copy-link-btn');
+      if (copyBtn) {
+        copyBtn.addEventListener('click', function () {
+          var url = window.location.href.split('#')[0];
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(function () {
+              copyBtn.textContent = 'Link copiado!';
+              setTimeout(function () {
+                copyBtn.textContent = 'Copiar link desta política';
+              }, 2200);
+            }).catch(function () {});
+          }
+        });
+      }
+
+      var printBtn = document.getElementById('print-btn');
+      if (printBtn) {
+        printBtn.addEventListener('click', function () {
+          window.print();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

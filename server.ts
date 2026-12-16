@@ -1850,6 +1850,32 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
   return next(err);
 });
 
+// Dedicated legal routes serving static HTML directly (Google Play & crawler friendly)
+const serveSubSurfPrivacyPolicy = (_req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const candidates = isProd
+    ? [
+        path.join(frontendDistDir, 'politica-privacidade-sub-surf.html'),
+        path.join(projectRoot, 'public', 'politica-privacidade-sub-surf.html'),
+      ]
+    : [
+        path.join(projectRoot, 'public', 'politica-privacidade-sub-surf.html'),
+        path.join(frontendDistDir, 'politica-privacidade-sub-surf.html'),
+      ];
+
+  for (const filePath of candidates) {
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return res.sendFile(filePath);
+    }
+  }
+  return next();
+};
+
+app.get(
+  ['/politica-privacidade-sub-surf', '/politica-privacidade-sub-surf.html', '/sub-surf/politica-privacidade'],
+  serveSubSurfPrivacyPolicy
+);
+
 // Initialize Vite or Static Server
 async function startServer() {
   if (!isProd) {

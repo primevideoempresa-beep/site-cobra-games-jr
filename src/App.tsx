@@ -11,6 +11,7 @@ import { AnalyticsService } from './services/analytics';
 import { AdminPage } from './pages/Admin/AdminPage';
 import { AdminLoginPage } from './pages/Admin/AdminLoginPage';
 import { GamePlayerPage } from './pages/GamePlayerPage';
+import { SubSurfPrivacyPolicyPage } from './pages/SubSurfPrivacyPolicyPage';
 import { BannerCarousel } from './components/BannerCarousel';
 import { ToastNotification } from './components/ToastNotification';
 import { CookiePolicyModal } from './components/CookiePolicyModal';
@@ -790,6 +791,14 @@ const ContactAndFooter = ({
                   </button>
                 </li>
                 <li>
+                  <Link
+                    to="/politica-privacidade-sub-surf"
+                    className="hover:text-blue-400 transition-colors inline-block py-1"
+                  >
+                    Privacidade – Sub Surf
+                  </Link>
+                </li>
+                <li>
                   <button 
                     type="button"
                     onClick={onOpenCookiePolicy}
@@ -875,6 +884,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/game/:gameId" element={<GamePlayerPage />} />
+        <Route path="/politica-privacidade-sub-surf" element={<SubSurfPrivacyPolicyPage />} />
+        <Route path="/sub-surf/politica-privacidade" element={<SubSurfPrivacyPolicyPage />} />
         <Route path="/admin" element={<ProtectedAdminRoute />} />
         <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
