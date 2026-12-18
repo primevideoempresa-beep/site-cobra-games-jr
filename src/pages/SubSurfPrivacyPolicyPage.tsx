@@ -134,6 +134,12 @@ export const SubSurfPrivacyPolicyPage: React.FC = () => {
               <Printer className="w-4 h-4 text-slate-500" />
               <span>Imprimir ou salvar PDF</span>
             </button>
+            <Link
+              to="/subsurf/excluir-conta"
+              className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-900 transition-colors"
+            >
+              Solicitar exclusão de conta
+            </Link>
           </div>
         </div>
       </section>
@@ -303,7 +309,11 @@ export const SubSurfPrivacyPolicyPage: React.FC = () => {
             <ul className="list-disc pl-5 space-y-2.5 max-w-[68ch]">
               <li><strong className="font-semibold text-slate-900">Gerenciar ou retirar consentimento:</strong> Configurações &gt; Retirar Consentimento.</li>
               <li>
-                <strong className="font-semibold text-slate-900">Excluir conta e dados:</strong> Configurações &gt; Excluir minha conta ou enviando solicitação para{' '}
+                <strong className="font-semibold text-slate-900">Excluir conta e dados:</strong> Configurações &gt; Excluir minha conta, pela{' '}
+                <Link to="/subsurf/excluir-conta" className="text-blue-900 font-medium hover:underline">
+                  página de exclusão de conta
+                </Link>{' '}
+                ou enviando solicitação para{' '}
                 <a href="mailto:suporte@cobragamesjr.com" className="text-blue-900 font-medium hover:underline">
                   suporte@cobragamesjr.com
                 </a>{' '}

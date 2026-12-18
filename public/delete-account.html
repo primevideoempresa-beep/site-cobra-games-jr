@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exclusão de Conta e Dados – Sub Surf – Cobra Games Jr</title>
+  <meta name="description" content="Solicite a exclusão da sua conta e dos seus dados pessoais no aplicativo Sub Surf – Cobra Games Jr (com.cobragamesjr.subsurf), em conformidade com o Google Play, LGPD e GDPR." />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:site_name" content="COBRA GAMES JR" />
+  <meta property="og:title" content="Exclusão de Conta e Dados – Sub Surf – Cobra Games Jr" />
+  <meta property="og:description" content="Saiba como excluir sua conta e seus dados pessoais do aplicativo Sub Surf – Cobra Games Jr (com.cobragamesjr.subsurf)." />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-canvas: #F8FAFC;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #F1F5F9;
+      --ink-primary: #0F172A;
+      --ink-body: #334155;
+      --ink-muted: #64748B;
+      --border-hairline: #E2E8F0;
+      --accent: #1E3A8A;
+      --accent-hover: #172554;
+      --accent-soft: #EFF6FF;
+      --danger: #991B1B;
+      --danger-soft: #FEF2F2;
+      --danger-border: #FECACA;
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-canvas);
+      color: var(--ink-body);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.7;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+      transition: color 160ms ease;
+    }
+
+    a:hover {
+      color: var(--accent-hover);
+      text-decoration: underline;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.875em;
+      background-color: var(--bg-subtle);
+      color: var(--ink-primary);
+      padding: 0.125rem 0.375rem;
+      border-radius: 4px;
+    }
+
+    /* Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background-color: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      text-decoration: none;
+    }
+
+    .brand:hover {
+      text-decoration: none;
+      color: var(--accent);
+    }
+
+    .topnav {
+      display: none;
+      align-items: center;
+      gap: 24px;
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+
+    .topnav a {
+      color: var(--ink-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+      text-decoration: none;
+    }
+
+    .topnav a:hover {
+      color: var(--ink-primary);
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+
+    .topbar-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px 16px;
+      min-height: 40px;
+      background-color: var(--accent);
+      color: #FFFFFF;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: 8px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      text-decoration: none;
+    }
+
+    .topbar-cta:hover {
+      background-color: var(--accent-hover);
+      color: #FFFFFF;
+      text-decoration: none;
+    }
+
+    /* Header */
+    .doc-hero {
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-hairline);
+      padding: 52px 24px 44px;
+    }
+
+    .doc-hero-inner {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    .doc-meta-line {
+      font-size: 0.8125rem;
+      color: var(--ink-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .doc-title {
+      margin: 0 0 14px;
+      font-size: clamp(1.875rem, 3.6vw, 2.625rem);
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      color: var(--ink-primary);
+      max-width: 26ch;
+      text-wrap: balance;
+    }
+
+    .doc-lead {
+      margin: 0 0 28px;
+      max-width: 68ch;
+      font-size: 1rem;
+      color: var(--ink-body);
+    }
+
+    .accession-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      border-top: 1px solid var(--border-hairline);
+      border-bottom: 1px solid var(--border-hairline);
+      margin: 0;
+    }
+
+    .accession-item {
+      padding: 16px 16px 16px 0;
+    }
+
+    .accession-item dt {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+
+    .accession-item dd {
+      margin: 0;
+      font-size: 0.9375rem;
+      font-weight: 600;
+      color: var(--ink-primary);
+      word-break: break-word;
+    }
+
+    /* Main Content */
+    .page-main {
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 44px 24px 80px;
+      flex: 1;
+    }
+
+    .card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 32px 24px;
+    }
+
+    .section-block {
+      padding-top: 32px;
+      margin-top: 32px;
+      border-top: 1px solid var(--border-hairline);
+      scroll-margin-top: 88px;
+    }
+
+    .section-block:first-child {
+      padding-top: 0;
+      margin-top: 0;
+      border-top: none;
+    }
+
+    .section-block h2 {
+      margin: 0 0 14px;
+      font-size: 1.3125rem;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--ink-primary);
+      letter-spacing: -0.015em;
+    }
+
+    .section-block p {
+      margin: 0 0 14px;
+      max-width: 68ch;
+    }
+
+    .section-block p:last-child {
+      margin-bottom: 0;
+    }
+
+    .steps-list {
+      margin: 16px 0 0;
+      padding-left: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 68ch;
+    }
+
+    .steps-list strong,
+    .data-list strong {
+      color: var(--ink-primary);
+      font-weight: 600;
+    }
+
+    .data-list {
+      margin: 14px 0 0;
+      padding-left: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 68ch;
+    }
+
+    .notice-box {
+      margin-top: 18px;
+      padding: 18px 20px;
+      background-color: var(--accent-soft);
+      border: 1px solid #DBEAFE;
+      border-radius: 8px;
+      font-size: 0.9375rem;
+      color: var(--ink-primary);
+    }
+
+    .warning-box {
+      margin-top: 18px;
+      padding: 18px 20px;
+      background-color: var(--danger-soft);
+      border: 1px solid var(--danger-border);
+      border-radius: 8px;
+      font-size: 0.9375rem;
+      color: var(--danger);
+    }
+
+    /* Request Form */
+    .request-form {
+      margin-top: 20px;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      max-width: 620px;
+    }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-field label {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .form-field input,
+    .form-field textarea {
+      width: 100%;
+      padding: 11px 14px;
+      font-family: var(--font-sans);
+      font-size: 0.9375rem;
+      color: var(--ink-primary);
+      background-color: var(--bg-surface);
+      border: 1px solid #CBD5E1;
+      border-radius: 8px;
+      transition: border-color 160ms ease, box-shadow 160ms ease;
+    }
+
+    .form-field input:focus,
+    .form-field textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(30, 58, 138, 0.12);
+    }
+
+    .form-hint {
+      font-size: 0.8125rem;
+      color: var(--ink-muted);
+    }
+
+    .form-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 4px;
+    }
+
+    .btn-primary {
+      appearance: none;
+      border: none;
+      background-color: var(--accent);
+      color: #FFFFFF;
+      font-family: var(--font-sans);
+      font-size: 0.9375rem;
+      font-weight: 600;
+      padding: 12px 20px;
+      min-height: 44px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 160ms ease;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      appearance: none;
+      border: 1px solid var(--border-hairline);
+      background-color: var(--bg-surface);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 0.875rem;
+      font-weight: 600;
+      padding: 11px 16px;
+      min-height: 44px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 160ms ease, border-color 160ms ease;
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--bg-subtle);
+      border-color: #CBD5E1;
+    }
+
+    .form-feedback {
+      font-size: 0.875rem;
+      color: #065F46;
+      font-weight: 600;
+      min-height: 22px;
+    }
+
+    .form-error {
+      font-size: 0.875rem;
+      color: var(--danger);
+      font-weight: 600;
+    }
+
+    /* Footer */
+    .site-footer {
+      border-top: 1px solid var(--border-hairline);
+      background-color: var(--bg-surface);
+      padding: 28px 24px;
+      font-size: 0.875rem;
+      color: var(--ink-muted);
+    }
+
+    .footer-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      text-align: center;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      justify-content: center;
+    }
+
+    .footer-links a {
+      color: var(--ink-muted);
+    }
+
+    .footer-links a:hover {
+      color: var(--ink-primary);
+    }
+
+    @media (min-width: 768px) {
+      .topnav {
+        display: flex;
+      }
+
+      .card {
+        padding: 48px;
+      }
+
+      .footer-inner {
+        flex-direction: row;
+        text-align: left;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand">COBRA GAMES JR</a>
+      <nav class="topnav" aria-label="Navegação da página">
+        <a href="#no-app">No aplicativo</a>
+        <a href="#pela-web">Pela web</a>
+        <a href="#dados-excluidos">Dados excluídos</a>
+        <a href="#retencao">Retenção</a>
+        <a href="/subsurf/politica-de-privacidade">Privacidade</a>
+      </nav>
+      <a href="/subsurf/politica-de-privacidade" class="topbar-cta">Política de Privacidade</a>
+    </div>
+  </header>
+
+  <section class="doc-hero">
+    <div class="doc-hero-inner">
+      <div class="doc-meta-line">
+        <span>Cobra Games Jr</span>
+        <span aria-hidden="true">·</span>
+        <span>Exclusão de Conta e Dados</span>
+        <span aria-hidden="true">·</span>
+        <span>LGPD, GDPR &amp; Google Play</span>
+      </div>
+      <h1 class="doc-title">Exclusão de Conta – Sub Surf – Cobra Games Jr</h1>
+      <p class="doc-lead">
+        Esta página descreve como solicitar a exclusão permanente da sua conta e dos dados associados ao aplicativo <strong>Sub Surf – Cobra Games Jr</strong> (<code>com.cobragamesjr.subsurf</code>), desenvolvido pela <strong>Cobra Games Jr</strong>, tanto diretamente dentro do aplicativo quanto pela web caso você já tenha desinstalado o jogo.
+      </p>
+
+      <dl class="accession-grid">
+        <div class="accession-item">
+          <dt>Aplicativo</dt>
+          <dd>Sub Surf – Cobra Games Jr<br /><code>com.cobragamesjr.subsurf</code></dd>
+        </div>
+        <div class="accession-item">
+          <dt>Desenvolvedor / Controlador</dt>
+          <dd>Cobra Games Jr</dd>
+        </div>
+        <div class="accession-item">
+          <dt>E-mail de Exclusão</dt>
+          <dd><a href="mailto:suporte@cobragamesjr.com">suporte@cobragamesjr.com</a></dd>
+        </div>
+        <div class="accession-item">
+          <dt>Prazo de Atendimento</dt>
+          <dd>Imediato no app · até 15 dias por e-mail</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <main class="page-main">
+    <article class="card">
+      <section id="no-app" class="section-block">
+        <h2>1. Excluir conta diretamente no aplicativo (recomendado)</h2>
+        <p>
+          Se você ainda possui o aplicativo <strong>Sub Surf – Cobra Games Jr</strong> instalado no seu dispositivo Android, pode excluir sua conta e seus dados sincronizados em nuvem imediatamente:
+        </p>
+        <ol class="steps-list">
+          <li>Abra o aplicativo <strong>Sub Surf – Cobra Games Jr</strong> no seu aparelho.</li>
+          <li>Toque no ícone de <strong>Configurações</strong> no menu principal.</li>
+          <li>Selecione a opção <strong>Excluir minha conta</strong>.</li>
+          <li>Leia o aviso de irreversibilidade e confirme a exclusão permanente.</li>
+        </ol>
+        <div class="notice-box">
+          <strong>Modo Visitante (sem login Google):</strong> caso você nunca tenha conectado uma conta Google, todo o seu progresso é salvo apenas localmente no aparelho (Android DataStore). Para apagar esses dados, limpe os dados do aplicativo nas configurações do Android ou desinstale o jogo.
+        </div>
+      </section>
+
+      <section id="pela-web" class="section-block">
+        <h2>2. Solicitar exclusão pela web ou por e-mail</h2>
+        <p>
+          Caso já tenha desinstalado o aplicativo ou prefira solicitar a remoção por e-mail, envie uma mensagem para <a href="mailto:suporte@cobragamesjr.com">suporte@cobragamesjr.com</a> com o assunto <strong>Exclusão de Conta – Sub Surf</strong> informando o e-mail da conta Google vinculada e, se disponível, o seu <strong>ID de Jogador</strong>.
+        </p>
+        <p>
+          Você também pode preencher o formulário abaixo para gerar automaticamente o e-mail de solicitação ou copiar o texto pronto:
+        </p>
+
+        <form id="delete-request-form" class="request-form" novalidate>
+          <div class="form-field">
+            <label for="account-email">E-mail da conta Google vinculada *</label>
+            <input id="account-email" name="email" type="email" required placeholder="seuemail@gmail.com" autocomplete="email" />
+            <span class="form-hint">Usado para localizar sua conta no Firebase Authentication e confirmar a titularidade.</span>
+          </div>
+
+          <div class="form-field">
+            <label for="player-id">ID de Jogador (opcional)</label>
+            <input id="player-id" name="playerId" type="text" placeholder="Ex.: UID ou identificador exibido nas Configurações" />
+          </div>
+
+          <div class="form-field">
+            <label for="notes">Observações adicionais (opcional)</label>
+            <textarea id="notes" name="notes" rows="3" placeholder="Informe detalhes adicionais, se desejar (ex.: solicitação de pai/responsável legal)."></textarea>
+          </div>
+
+          <div id="form-error" class="form-error" role="alert" aria-live="polite"></div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn-primary">Abrir e-mail de solicitação</button>
+            <button type="button" id="copy-request-btn" class="btn-secondary">Copiar texto da solicitação</button>
+          </div>
+
+          <div id="form-feedback" class="form-feedback" aria-live="polite"></div>
+        </form>
+      </section>
+
+      <section id="dados-excluidos" class="section-block">
+        <h2>3. Quais dados são excluídos</h2>
+        <p>
+          Ao confirmar a exclusão da sua conta do aplicativo <strong>Sub Surf – Cobra Games Jr</strong> (<code>com.cobragamesjr.subsurf</code>), removemos permanentemente os seguintes dados vinculados à sua conta:
+        </p>
+        <ul class="data-list">
+          <li><strong>Dados de autenticação:</strong> identificador único de usuário (UID), nome de exibição e e-mail armazenados no Firebase Authentication.</li>
+          <li><strong>Progresso e perfil em nuvem (Cloud Firestore):</strong> perfil do jogador, apelido, moedas, chaves, recordes, distância percorrida, missões diárias, caça-palavras, pranchas, melhorias, histórico de partidas, registro de recompensas resgatadas e histórico de migração visitante-para-Google.</li>
+          <li><strong>Metadados de sincronização e integridade:</strong> versão de dados (<code>dataVersion</code>), identificador do último dispositivo sincronizado (<code>lastSyncDeviceId</code>) e hash SHA-256 de integridade (<code>integrityHash</code>).</li>
+          <li><strong>Preferências de notificações push:</strong> token do Firebase Cloud Messaging (FCM), identificador da instalação e preferências de alertas.</li>
+        </ul>
+        <div class="warning-box">
+          <strong>Atenção:</strong> a exclusão da conta é irreversível. Após concluída, não é possível recuperar recordes, moedas, chaves, pranchas ou itens vinculados à conta excluída.
+        </div>
+      </section>
+
+      <section id="retencao" class="section-block">
+        <h2>4. Dados retidos e prazo de exclusão</h2>
+        <ul class="data-list">
+          <li><strong>Prazo de exclusão:</strong> solicitações feitas pelo aplicativo são processadas imediatamente; solicitações enviadas por e-mail para <a href="mailto:suporte@cobragamesjr.com">suporte@cobragamesjr.com</a> são validadas e concluídas em até <strong>15 dias</strong>.</li>
+          <li><strong>Dados mantidos por obrigação legal:</strong> registros estritamente necessários de transações financeiras processadas pela Google Play Store (identificadores de pedido e status de compra no Google Play Billing) podem ser mantidos exclusivamente para cumprimento de obrigações legais, fiscais, contábeis ou prevenção a fraudes, pelo prazo exigido em lei. Não temos acesso a dados bancários ou números de cartão de crédito.</li>
+          <li><strong>Dados locais no aparelho:</strong> fotos de perfil selecionadas via Photo Picker e preferências locais salvas via Android DataStore ficam exclusivamente no seu dispositivo e são apagadas ao limpar o armazenamento do aplicativo ou desinstalá-lo.</li>
+        </ul>
+        <p style="margin-top: 20px;">
+          Para mais detalhes sobre como tratamos seus dados pessoais, consulte nossa <a href="/subsurf/politica-de-privacidade">Política de Privacidade – Sub Surf – Cobra Games Jr</a>.
+        </p>
+      </section>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>© 2026 Cobra Games Jr. Todos os direitos reservados.</div>
+      <div class="footer-links">
+        <a href="/">Início</a>
+        <a href="/subsurf/politica-de-privacidade">Política de Privacidade – Sub Surf</a>
+        <a href="/politica-privacidade.html">Política Geral</a>
+        <a href="/termos-de-uso.html">Termos de Uso</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var form = document.getElementById('delete-request-form');
+      var emailInput = document.getElementById('account-email');
+      var playerIdInput = document.getElementById('player-id');
+      var notesInput = document.getElementById('notes');
+      var errorEl = document.getElementById('form-error');
+      var feedbackEl = document.getElementById('form-feedback');
+      var copyBtn = document.getElementById('copy-request-btn');
+
+      function buildMessage() {
+        var email = (emailInput.value || '').trim();
+        var playerId = (playerIdInput.value || '').trim();
+        var notes = (notesInput.value || '').trim();
+        var lines = [
+          'Olá, equipe Cobra Games Jr,',
+          '',
+          'Solicito a exclusão permanente da minha conta e dos dados associados ao aplicativo Sub Surf – Cobra Games Jr (com.cobragamesjr.subsurf).',
+          '',
+          'E-mail da conta Google: ' + email
+        ];
+        if (playerId) {
+          lines.push('ID de Jogador: ' + playerId);
+        }
+        if (notes) {
+          lines.push('Observações: ' + notes);
+        }
+        lines.push('', 'Estou ciente de que a exclusão é definitiva e irreversível.');
+        return lines.join('\n');
+      }
+
+      function validateEmail() {
+        var email = (emailInput.value || '').trim();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          errorEl.textContent = 'Informe um endereço de e-mail válido da conta Google vinculada.';
+          feedbackEl.textContent = '';
+          emailInput.focus();
+          return false;
+        }
+        errorEl.textContent = '';
+        return true;
+      }
+
+      if (form) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          if (!validateEmail()) return;
+          var subject = encodeURIComponent('Exclusão de Conta – Sub Surf – Cobra Games Jr');
+          var body = encodeURIComponent(buildMessage());
+          window.location.href = 'mailto:suporte@cobragamesjr.com?subject=' + subject + '&body=' + body;
+          feedbackEl.textContent = 'Seu aplicativo de e-mail foi aberto com a solicitação preenchida para suporte@cobragamesjr.com.';
+        });
+      }
+
+      if (copyBtn) {
+        copyBtn.addEventListener('click', function () {
+          if (!validateEmail()) return;
+          var text = 'Para: suporte@cobragamesjr.com\nAssunto: Exclusão de Conta – Sub Surf – Cobra Games Jr\n\n' + buildMessage();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              feedbackEl.textContent = 'Texto da solicitação copiado! Envie para suporte@cobragamesjr.com.';
+            }).catch(function () {
+              feedbackEl.textContent = 'Envie seu pedido diretamente para suporte@cobragamesjr.com.';
+            });
+          } else {
+            feedbackEl.textContent = 'Envie seu pedido diretamente para suporte@cobragamesjr.com.';
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

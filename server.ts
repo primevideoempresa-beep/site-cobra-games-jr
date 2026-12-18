@@ -244,7 +244,11 @@ async function ensurePrimaryAdmin() {
 ensurePrimaryAdmin();
 
 const isProd = process.env.NODE_ENV === 'production';
-const DEFAULT_ALLOWED_ORIGINS = ['https://cobra-games-jr.vercel.app'];
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://cobra-games-jr.vercel.app',
+  'https://cobragamesjr.com',
+  'https://www.cobragamesjr.com',
+];
 
 function getAllowedOrigins(): Set<string> {
   const origins = new Set<string>(DEFAULT_ALLOWED_ORIGINS);
@@ -1851,29 +1855,45 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 });
 
 // Dedicated legal routes serving static HTML directly (Google Play & crawler friendly)
-const serveSubSurfPrivacyPolicy = (_req: express.Request, res: express.Response, next: express.NextFunction) => {
-  const candidates = isProd
-    ? [
-        path.join(frontendDistDir, 'politica-privacidade-sub-surf.html'),
-        path.join(projectRoot, 'public', 'politica-privacidade-sub-surf.html'),
-      ]
-    : [
-        path.join(projectRoot, 'public', 'politica-privacidade-sub-surf.html'),
-        path.join(frontendDistDir, 'politica-privacidade-sub-surf.html'),
-      ];
+const serveStaticLegalHtml = (filenames: string[]) => {
+  return (_req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const bases = isProd
+      ? [frontendDistDir, path.join(projectRoot, 'public')]
+      : [path.join(projectRoot, 'public'), frontendDistDir];
 
-  for (const filePath of candidates) {
-    if (fs.existsSync(filePath)) {
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return res.sendFile(filePath);
+    for (const base of bases) {
+      for (const filename of filenames) {
+        const filePath = path.join(base, filename);
+        if (fs.existsSync(filePath)) {
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          return res.sendFile(filePath);
+        }
+      }
     }
-  }
-  return next();
+    return next();
+  };
 };
 
 app.get(
-  ['/politica-privacidade-sub-surf', '/politica-privacidade-sub-surf.html', '/sub-surf/politica-privacidade'],
-  serveSubSurfPrivacyPolicy
+  [
+    '/subsurf/politica-de-privacidade',
+    '/sub-surf/politica-privacidade',
+    '/politica-privacidade-sub-surf',
+    '/politica-privacidade-sub-surf.html',
+    '/privacy-policy',
+    '/privacy-policy.html',
+  ],
+  serveStaticLegalHtml(['privacy-policy.html', 'politica-privacidade-sub-surf.html'])
+);
+
+app.get(
+  [
+    '/subsurf/excluir-conta',
+    '/sub-surf/excluir-conta',
+    '/delete-account',
+    '/delete-account.html',
+  ],
+  serveStaticLegalHtml(['delete-account.html'])
 );
 
 // Initialize Vite or Static Server

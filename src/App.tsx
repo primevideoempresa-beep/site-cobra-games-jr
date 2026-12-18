@@ -12,6 +12,7 @@ import { AdminPage } from './pages/Admin/AdminPage';
 import { AdminLoginPage } from './pages/Admin/AdminLoginPage';
 import { GamePlayerPage } from './pages/GamePlayerPage';
 import { SubSurfPrivacyPolicyPage } from './pages/SubSurfPrivacyPolicyPage';
+import { SubSurfDeleteAccountPage } from './pages/SubSurfDeleteAccountPage';
 import { BannerCarousel } from './components/BannerCarousel';
 import { ToastNotification } from './components/ToastNotification';
 import { CookiePolicyModal } from './components/CookiePolicyModal';
@@ -792,10 +793,18 @@ const ContactAndFooter = ({
                 </li>
                 <li>
                   <Link
-                    to="/politica-privacidade-sub-surf"
+                    to="/subsurf/politica-de-privacidade"
                     className="hover:text-blue-400 transition-colors inline-block py-1"
                   >
                     Privacidade – Sub Surf
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    to="/subsurf/excluir-conta"
+                    className="hover:text-blue-400 transition-colors inline-block py-1"
+                  >
+                    Excluir Conta – Sub Surf
                   </Link>
                 </li>
                 <li>
@@ -886,6 +895,11 @@ export default function App() {
         <Route path="/game/:gameId" element={<GamePlayerPage />} />
         <Route path="/politica-privacidade-sub-surf" element={<SubSurfPrivacyPolicyPage />} />
         <Route path="/sub-surf/politica-privacidade" element={<SubSurfPrivacyPolicyPage />} />
+        <Route path="/subsurf/politica-de-privacidade" element={<SubSurfPrivacyPolicyPage />} />
+        <Route path="/privacy-policy" element={<SubSurfPrivacyPolicyPage />} />
+        <Route path="/subsurf/excluir-conta" element={<SubSurfDeleteAccountPage />} />
+        <Route path="/sub-surf/excluir-conta" element={<SubSurfDeleteAccountPage />} />
+        <Route path="/delete-account" element={<SubSurfDeleteAccountPage />} />
         <Route path="/admin" element={<ProtectedAdminRoute />} />
         <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
