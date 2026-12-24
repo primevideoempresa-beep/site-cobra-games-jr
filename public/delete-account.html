@@ -511,7 +511,7 @@
         </div>
         <div class="accession-item">
           <dt>E-mail de Exclusão</dt>
-          <dd><a href="mailto:suporte@cobragamesjr.com">suporte@cobragamesjr.com</a></dd>
+          <dd><a href="mailto:suportecobragamesjr@gmail.com">suportecobragamesjr@gmail.com</a></dd>
         </div>
         <div class="accession-item">
           <dt>Prazo de Atendimento</dt>
@@ -542,7 +542,7 @@
       <section id="pela-web" class="section-block">
         <h2>2. Solicitar exclusão pela web ou por e-mail</h2>
         <p>
-          Caso já tenha desinstalado o aplicativo ou prefira solicitar a remoção por e-mail, envie uma mensagem para <a href="mailto:suporte@cobragamesjr.com">suporte@cobragamesjr.com</a> com o assunto <strong>Exclusão de Conta – Sub Surf</strong> informando o e-mail da conta Google vinculada e, se disponível, o seu <strong>ID de Jogador</strong>.
+          Caso já tenha desinstalado o aplicativo ou prefira solicitar a remoção por e-mail, envie uma mensagem para <a href="mailto:suportecobragamesjr@gmail.com">suportecobragamesjr@gmail.com</a> com o assunto <strong>Exclusão de Conta – Sub Surf</strong> informando o e-mail da conta Google vinculada e, se disponível, o seu <strong>ID de Jogador</strong>.
         </p>
         <p>
           Você também pode preencher o formulário abaixo para gerar automaticamente o e-mail de solicitação ou copiar o texto pronto:
@@ -595,7 +595,7 @@
       <section id="retencao" class="section-block">
         <h2>4. Dados retidos e prazo de exclusão</h2>
         <ul class="data-list">
-          <li><strong>Prazo de exclusão:</strong> solicitações feitas pelo aplicativo são processadas imediatamente; solicitações enviadas por e-mail para <a href="mailto:suporte@cobragamesjr.com">suporte@cobragamesjr.com</a> são validadas e concluídas em até <strong>15 dias</strong>.</li>
+          <li><strong>Prazo de exclusão:</strong> solicitações feitas pelo aplicativo são processadas imediatamente; solicitações enviadas por e-mail para <a href="mailto:suportecobragamesjr@gmail.com">suportecobragamesjr@gmail.com</a> são validadas e concluídas em até <strong>15 dias</strong>.</li>
           <li><strong>Dados mantidos por obrigação legal:</strong> registros estritamente necessários de transações financeiras processadas pela Google Play Store (identificadores de pedido e status de compra no Google Play Billing) podem ser mantidos exclusivamente para cumprimento de obrigações legais, fiscais, contábeis ou prevenção a fraudes, pelo prazo exigido em lei. Não temos acesso a dados bancários ou números de cartão de crédito.</li>
           <li><strong>Dados locais no aparelho:</strong> fotos de perfil selecionadas via Photo Picker e preferências locais salvas via Android DataStore ficam exclusivamente no seu dispositivo e são apagadas ao limpar o armazenamento do aplicativo ou desinstalá-lo.</li>
         </ul>
@@ -668,23 +668,23 @@
           if (!validateEmail()) return;
           var subject = encodeURIComponent('Exclusão de Conta – Sub Surf – Cobra Games Jr');
           var body = encodeURIComponent(buildMessage());
-          window.location.href = 'mailto:suporte@cobragamesjr.com?subject=' + subject + '&body=' + body;
-          feedbackEl.textContent = 'Seu aplicativo de e-mail foi aberto com a solicitação preenchida para suporte@cobragamesjr.com.';
+          window.location.href = 'mailto:suportecobragamesjr@gmail.com?subject=' + subject + '&body=' + body;
+          feedbackEl.textContent = 'Seu aplicativo de e-mail foi aberto com a solicitação preenchida para suportecobragamesjr@gmail.com.';
         });
       }
 
       if (copyBtn) {
         copyBtn.addEventListener('click', function () {
           if (!validateEmail()) return;
-          var text = 'Para: suporte@cobragamesjr.com\nAssunto: Exclusão de Conta – Sub Surf – Cobra Games Jr\n\n' + buildMessage();
+          var text = 'Para: suportecobragamesjr@gmail.com\nAssunto: Exclusão de Conta – Sub Surf – Cobra Games Jr\n\n' + buildMessage();
           if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(function () {
-              feedbackEl.textContent = 'Texto da solicitação copiado! Envie para suporte@cobragamesjr.com.';
+              feedbackEl.textContent = 'Texto da solicitação copiado! Envie para suportecobragamesjr@gmail.com.';
             }).catch(function () {
-              feedbackEl.textContent = 'Envie seu pedido diretamente para suporte@cobragamesjr.com.';
+              feedbackEl.textContent = 'Envie seu pedido diretamente para suportecobragamesjr@gmail.com.';
             });
           } else {
-            feedbackEl.textContent = 'Envie seu pedido diretamente para suporte@cobragamesjr.com.';
+            feedbackEl.textContent = 'Envie seu pedido diretamente para suportecobragamesjr@gmail.com.';
           }
         });
       }
