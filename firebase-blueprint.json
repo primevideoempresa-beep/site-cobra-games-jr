@@ -195,9 +195,103 @@
         "email": { "type": "string", "maxLength": 160 },
         "message": { "type": "string", "maxLength": 2000 },
         "status": { "type": "string", "enum": ["new", "read", "resolved"] },
+        "consentAccepted": { "type": "boolean" },
+        "acceptedPrivacyVersion": { "type": "string", "maxLength": 32 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "message", "createdAt"]
+    },
+    "LegalDocument": {
+      "title": "LegalDocument",
+      "description": "Active published legal policy or terms document managed by administrators.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 180 },
+        "shortTitle": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "enum": ["privacidade_lgpd", "termos_regras", "seguranca_pi", "apps_moveis"] },
+        "version": { "type": "string", "maxLength": 32 },
+        "publishedAt": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "maxLength": 32 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "legalBasis": { "type": "array" },
+        "appliesTo": { "type": "string", "maxLength": 240 },
+        "routePath": { "type": "string", "maxLength": 160 },
+        "sections": { "type": "array" },
+        "lastChangeNote": { "type": "string", "maxLength": 500 },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "updatedAtServer": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "title", "version", "updatedAt", "sections"]
+    },
+    "LegalDocumentVersion": {
+      "title": "LegalDocumentVersion",
+      "description": "Immutable historical snapshot of a published legal document version.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 180 },
+        "version": { "type": "string", "maxLength": 32 },
+        "publishedAt": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "maxLength": 32 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "legalBasis": { "type": "array" },
+        "sections": { "type": "array" },
+        "changeNote": { "type": "string", "maxLength": 500 },
+        "publishedBy": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["slug", "title", "version", "sections", "changeNote", "createdAt"]
+    },
+    "LegalConsent": {
+      "title": "LegalConsent",
+      "description": "Immutable anonymized proof of user cookie preferences and terms version acceptance.",
+      "type": "object",
+      "properties": {
+        "consentId": { "type": "string", "maxLength": 64 },
+        "necessary": { "type": "boolean" },
+        "analytics": { "type": "boolean" },
+        "marketing": { "type": "boolean" },
+        "termsAccepted": { "type": "boolean" },
+        "termsVersion": { "type": "string", "maxLength": 32 },
+        "privacyVersion": { "type": "string", "maxLength": 32 },
+        "cookiesVersion": { "type": "string", "maxLength": 32 },
+        "source": { "type": "string", "enum": ["banner", "preferences", "legal_center", "terms_modal", "contact_form"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["consentId", "necessary", "analytics", "marketing", "termsAccepted", "termsVersion", "createdAt"]
+    },
+    "PrivacyRequest": {
+      "title": "PrivacyRequest",
+      "description": "LGPD data subject request submitted through the privacy center or account deletion page.",
+      "type": "object",
+      "properties": {
+        "protocol": { "type": "string", "maxLength": 40 },
+        "type": {
+          "type": "string",
+          "enum": [
+            "confirmacao_acesso",
+            "correcao",
+            "exclusao",
+            "anonimizacao_bloqueio",
+            "portabilidade",
+            "revogacao_consentimento",
+            "informacao_compartilhamento",
+            "direitos_autorais",
+            "outro"
+          ]
+        },
+        "scope": { "type": "string", "enum": ["portal_web", "sub_surf_app", "ambos"] },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 160 },
+        "visitorId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["pending", "in_review", "completed", "rejected"] },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["protocol", "type", "scope", "fullName", "email", "details", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -244,6 +338,22 @@
     "/authorized_admins/{email}": {
       "schema": "AuthorizedAdmin",
       "description": "Whitelist of authorized administrator emails."
+    },
+    "/legal_documents/{docId}": {
+      "schema": "LegalDocument",
+      "description": "Published legal policies and terms of use."
+    },
+    "/legal_document_versions/{versionId}": {
+      "schema": "LegalDocumentVersion",
+      "description": "Immutable archive of all published legal document versions."
+    },
+    "/legal_consents/{consentId}": {
+      "schema": "LegalConsent",
+      "description": "Immutable anonymized records of cookie preferences and terms version acceptances."
+    },
+    "/privacy_requests/{requestId}": {
+      "schema": "PrivacyRequest",
+      "description": "LGPD data subject requests submitted by visitors and app users."
     }
   }
 }

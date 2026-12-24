@@ -248,6 +248,8 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'https://cobra-games-jr.vercel.app',
   'https://cobragamesjr.com',
   'https://www.cobragamesjr.com',
+  'https://cobragamesjr.com.br',
+  'https://www.cobragamesjr.com.br',
 ];
 
 function getAllowedOrigins(): Set<string> {

@@ -23,7 +23,6 @@
   ],
   "rewrites": [
     { "source": "/cobra-pro-max", "destination": "/cobra-pro-max.html" },
-    { "source": "/politica-privacidade", "destination": "/politica-privacidade.html" },
     { "source": "/politica-privacidade-sub-surf", "destination": "/privacy-policy.html" },
     { "source": "/sub-surf/politica-privacidade", "destination": "/privacy-policy.html" },
     { "source": "/subsurf/politica-de-privacidade", "destination": "/privacy-policy.html" },
@@ -37,8 +36,6 @@
     { "source": "/sub-surf/excluir-conta/", "destination": "/delete-account.html" },
     { "source": "/delete-account", "destination": "/delete-account.html" },
     { "source": "/delete-account/", "destination": "/delete-account.html" },
-    { "source": "/politica-cookies", "destination": "/politica-cookies.html" },
-    { "source": "/termos-de-uso", "destination": "/termos-de-uso.html" },
     { "source": "/kled-3d", "destination": "/kled-3d.html" },
     { "source": "/turbo-rush", "destination": "/turbo-rush.html" },
     { "source": "/neon-drift", "destination": "/neon-drift.html" },

@@ -40,6 +40,7 @@ import { BannerManager } from './components/BannerManager';
 import { SeedUtility } from './components/SeedUtility';
 import { SystemTest } from './components/SystemTest';
 import { SecuritySettings } from './components/SecuritySettings';
+import { LegalManager } from './components/LegalManager';
 import { SecuritySessionManager, maskEmail } from '../../lib/security';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
@@ -557,6 +558,7 @@ export const AdminPage = () => {
                  activeTab === 'game_stats' ? 'Estatísticas dos Jogos' :
                  activeTab === 'activity' ? 'Eventos & Telemetria' :
                  activeTab === 'admin_logs' ? 'Logs Administrativos' :
+                 activeTab === 'legal_compliance' ? 'Documentos Jurídicos & LGPD' :
                  activeTab === 'users_permissions' ? 'Usuários & Permissões' :
                  activeTab === 'system_test' ? 'Auditoria Técnica & Diagnóstico' :
                  activeTab === 'security' ? 'Segurança & Autenticação 2FA' :
@@ -1007,6 +1009,8 @@ export const AdminPage = () => {
             </div>
           )}
 
+          {activeTab === 'legal_compliance' && <LegalManager />}
+
           {activeTab === 'system_test' && <SystemTest />}
 
           {activeTab === 'security' && (
@@ -1024,7 +1028,7 @@ export const AdminPage = () => {
             </div>
           )}
 
-          {!['overview', 'visitors', 'manage_games', 'manage_banners', 'game_stats', 'activity', 'admin_logs', 'users_permissions', 'realtime', 'settings', 'security', 'system_test'].includes(activeTab) && (
+          {!['overview', 'visitors', 'manage_games', 'manage_banners', 'game_stats', 'activity', 'admin_logs', 'legal_compliance', 'users_permissions', 'realtime', 'settings', 'security', 'system_test'].includes(activeTab) && (
             <div className="flex flex-col items-center justify-center h-[60vh] text-center">
               <div className="p-6 bg-zinc-900 border border-zinc-800 rounded-full mb-6">
                 <Activity className="w-12 h-12 text-orange-500" />

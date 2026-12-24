@@ -139,12 +139,100 @@ service cloud.firestore {
 
     function isValidContactMessage(data) {
       return data.keys().hasAll(['email', 'message', 'createdAt', 'status']) &&
-        data.keys().hasOnly(['name', 'email', 'message', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'email', 'message', 'status', 'createdAt', 'consentAccepted', 'acceptedPrivacyVersion']) &&
         (!('name' in data) || (data.name is string && data.name.size() <= 120)) &&
         data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
         data.message is string && data.message.size() > 0 && data.message.size() <= 2000 &&
+        (!('consentAccepted' in data) || data.consentAccepted is bool) &&
+        (!('acceptedPrivacyVersion' in data) || (data.acceptedPrivacyVersion is string && data.acceptedPrivacyVersion.size() <= 32)) &&
         data.status == 'new' &&
         data.createdAt == request.time;
+    }
+
+    function isValidLegalDocument(data, docId) {
+      return data.keys().hasAll(['slug', 'title', 'version', 'updatedAt', 'sections']) &&
+        data.keys().hasOnly([
+          'slug', 'title', 'shortTitle', 'category', 'version', 'publishedAt',
+          'updatedAt', 'summary', 'legalBasis', 'appliesTo', 'routePath',
+          'sections', 'lastChangeNote', 'updatedBy', 'updatedAtServer'
+        ]) &&
+        data.slug is string && data.slug == docId &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 180 &&
+        (!('shortTitle' in data) || (data.shortTitle is string && data.shortTitle.size() <= 80)) &&
+        (!('category' in data) || data.category in ['privacidade_lgpd', 'termos_regras', 'seguranca_pi', 'apps_moveis']) &&
+        data.version is string && data.version.size() > 0 && data.version.size() <= 32 &&
+        (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 32)) &&
+        data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 32 &&
+        (!('summary' in data) || (data.summary is string && data.summary.size() <= 600)) &&
+        (!('legalBasis' in data) || (data.legalBasis is list && data.legalBasis.size() <= 12)) &&
+        (!('appliesTo' in data) || (data.appliesTo is string && data.appliesTo.size() <= 240)) &&
+        (!('routePath' in data) || (data.routePath is string && data.routePath.size() <= 160)) &&
+        data.sections is list && data.sections.size() > 0 && data.sections.size() <= 40 &&
+        (!('lastChangeNote' in data) || (data.lastChangeNote is string && data.lastChangeNote.size() <= 500)) &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120)) &&
+        (!('updatedAtServer' in data) || data.updatedAtServer is timestamp);
+    }
+
+    function isValidLegalDocumentVersion(data) {
+      return data.keys().hasAll(['slug', 'title', 'version', 'sections', 'changeNote', 'createdAt']) &&
+        data.keys().hasOnly([
+          'slug', 'title', 'version', 'publishedAt', 'updatedAt', 'summary',
+          'legalBasis', 'sections', 'changeNote', 'publishedBy', 'createdAt'
+        ]) &&
+        data.slug is string && isValidId(data.slug) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 180 &&
+        data.version is string && data.version.size() > 0 && data.version.size() <= 32 &&
+        (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 32)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 32)) &&
+        (!('summary' in data) || (data.summary is string && data.summary.size() <= 600)) &&
+        (!('legalBasis' in data) || (data.legalBasis is list && data.legalBasis.size() <= 12)) &&
+        data.sections is list && data.sections.size() > 0 && data.sections.size() <= 40 &&
+        data.changeNote is string && data.changeNote.size() > 0 && data.changeNote.size() <= 500 &&
+        (!('publishedBy' in data) || (data.publishedBy is string && data.publishedBy.size() <= 120)) &&
+        data.createdAt == request.time;
+    }
+
+    function isValidLegalConsent(data) {
+      return data.keys().hasAll(['consentId', 'necessary', 'analytics', 'marketing', 'termsAccepted', 'termsVersion', 'createdAt']) &&
+        data.keys().hasOnly([
+          'consentId', 'necessary', 'analytics', 'marketing', 'termsAccepted',
+          'termsVersion', 'privacyVersion', 'cookiesVersion', 'source', 'createdAt'
+        ]) &&
+        data.consentId is string && data.consentId.size() > 0 && data.consentId.size() <= 64 &&
+        data.necessary == true &&
+        data.analytics is bool &&
+        data.marketing is bool &&
+        data.termsAccepted is bool &&
+        data.termsVersion is string && data.termsVersion.size() > 0 && data.termsVersion.size() <= 32 &&
+        (!('privacyVersion' in data) || (data.privacyVersion is string && data.privacyVersion.size() <= 32)) &&
+        (!('cookiesVersion' in data) || (data.cookiesVersion is string && data.cookiesVersion.size() <= 32)) &&
+        (!('source' in data) || data.source in ['banner', 'preferences', 'legal_center', 'terms_modal', 'contact_form']) &&
+        data.createdAt == request.time;
+    }
+
+    function isValidPrivacyRequest(data) {
+      return data.keys().hasAll(['protocol', 'type', 'scope', 'fullName', 'email', 'details', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['protocol', 'type', 'scope', 'fullName', 'email', 'visitorId', 'details', 'status', 'createdAt']) &&
+        data.protocol is string && data.protocol.size() >= 6 && data.protocol.size() <= 40 &&
+        data.type in [
+          'confirmacao_acesso', 'correcao', 'exclusao', 'anonimizacao_bloqueio',
+          'portabilidade', 'revogacao_consentimento', 'informacao_compartilhamento',
+          'direitos_autorais', 'outro'
+        ] &&
+        data.scope in ['portal_web', 'sub_surf_app', 'ambos'] &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        (!('visitorId' in data) || (data.visitorId is string && data.visitorId.size() <= 128)) &&
+        data.details is string && data.details.size() >= 5 && data.details.size() <= 2000 &&
+        data.status == 'pending' &&
+        data.createdAt == request.time;
+    }
+
+    function isValidPrivacyRequestUpdate(data, existing) {
+      return data.diff(existing).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']) &&
+        data.status in ['pending', 'in_review', 'completed', 'rejected'] &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000)) &&
+        data.updatedAt == request.time;
     }
 
     // Default deny all undefined paths
@@ -258,6 +346,35 @@ service cloud.firestore {
         isValidAuthorizedAdmin(request.resource.data) &&
         (!('addedAt' in resource.data) || request.resource.data.addedAt == resource.data.addedAt) &&
         (!('lastLoginAt' in request.resource.data) || request.resource.data.lastLoginAt == request.time);
+      allow delete: if false;
+    }
+
+    // Legal Documents: Publicly readable active versions; admin-only publish; never deletable
+    match /legal_documents/{docId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && isValidId(docId) && isValidLegalDocument(request.resource.data, docId);
+      allow delete: if false;
+    }
+
+    // Legal Document Version History: Strictly immutable archive (admins can create new versions, never modify or erase history)
+    match /legal_document_versions/{versionId} {
+      allow get, list: if true;
+      allow create: if isAdmin() && isValidId(versionId) && isValidLegalDocumentVersion(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Legal Consents: Public append-only anonymized consent proof; readable only by admin; strictly immutable
+    match /legal_consents/{consentId} {
+      allow create: if isValidId(consentId) && isValidLegalConsent(request.resource.data);
+      allow get, list: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // Privacy Requests (LGPD Art. 18): Public submission with strict schema; admin triage; audit trail never deleted
+    match /privacy_requests/{requestId} {
+      allow create: if isValidId(requestId) && isValidPrivacyRequest(request.resource.data);
+      allow get, list: if isAdmin();
+      allow update: if isAdmin() && isValidId(requestId) && isValidPrivacyRequestUpdate(request.resource.data, resource.data);
       allow delete: if false;
     }
   }

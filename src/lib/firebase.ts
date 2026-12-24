@@ -105,11 +105,25 @@ export const onMessageListener = () =>
     }
   });
 
-// Initialize Analytics safely
+// Consent helper (avoids circular dependency with legalService)
+const hasExplicitAnalyticsConsent = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = window.localStorage.getItem('cobra_games_cookie_consent_v2');
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return parsed?.analytics === true;
+  } catch {
+    return false;
+  }
+};
+
+// Initialize Analytics safely ONLY when explicit analytics consent has been granted
 export let analytics: any = null;
 
 export const getAnalyticsInstance = async () => {
   if (typeof window === 'undefined') return null;
+  if (!hasExplicitAnalyticsConsent()) return null;
   try {
     const { getAnalytics, isSupported } = await import('firebase/analytics');
     const supported = await isSupported().catch(() => false);
@@ -126,6 +140,7 @@ export const getAnalyticsInstance = async () => {
 };
 
 export const logFirebaseEvent = async (eventName: string, params?: Record<string, any>) => {
+  if (!hasExplicitAnalyticsConsent()) return;
   try {
     const instance = await getAnalyticsInstance();
     if (instance) {
@@ -137,6 +152,6 @@ export const logFirebaseEvent = async (eventName: string, params?: Record<string
   }
 };
 
-if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
+if (typeof window !== 'undefined' && firebaseConfig.measurementId && hasExplicitAnalyticsConsent()) {
   getAnalyticsInstance();
 }

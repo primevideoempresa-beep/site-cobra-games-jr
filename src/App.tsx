@@ -13,19 +13,27 @@ import { AdminLoginPage } from './pages/Admin/AdminLoginPage';
 import { GamePlayerPage } from './pages/GamePlayerPage';
 import { SubSurfPrivacyPolicyPage } from './pages/SubSurfPrivacyPolicyPage';
 import { SubSurfDeleteAccountPage } from './pages/SubSurfDeleteAccountPage';
+import { LegalCenterPage } from './pages/LegalCenterPage';
+import { LegalDocumentPage } from './pages/LegalDocumentPage';
+import { ContactPage } from './pages/ContactPage';
+import { HelpPage } from './pages/HelpPage';
 import { BannerCarousel } from './components/BannerCarousel';
 import { ToastNotification } from './components/ToastNotification';
 import { CookiePolicyModal } from './components/CookiePolicyModal';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { PrivacyPolicyModal } from './components/PrivacyPolicyModal';
 import { TermsOfUseModal } from './components/TermsOfUseModal';
-import { RefreshCw, WifiOff } from 'lucide-react';
+import { RefreshCw, WifiOff, Headphones, CheckCircle2 } from 'lucide-react';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from './lib/firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameShareButtons } from './components/GameShareButtons';
 import { SiteDescriptionSection } from './components/SiteDescriptionSection';
 import { CatalogService, type PublicGameItem } from './services/catalogService';
+import { LegalService } from './services/legalService';
+import { CURRENT_LEGAL_BUNDLE_VERSION } from './data/legalDocuments';
+import { SUPPORT_CONFIG, SUPPORT_TOPICS } from './lib/supportConfig';
+import { CopyableSupportEmail, SupportMailtoButton } from './components/SupportContactPanel';
 
 // Global error listener to capture non-React fatal errors with sensitive data sanitization
 if (typeof window !== 'undefined') {
@@ -109,16 +117,17 @@ const Navbar = () => {
         </a>
 
         {/* Desktop */}
-        <div className="hidden md:flex items-center gap-6 lg:gap-8">
+        <div className="hidden md:flex items-center gap-5 lg:gap-7">
           <a href="#destaques" className="text-cyan-300 hover:text-white font-medium transition-colors text-sm lg:text-base">Destaques</a>
           <a href="#principais" className="text-blue-100 hover:text-white font-medium transition-colors text-sm lg:text-base">Principais</a>
           <a href="#jogos" className="text-blue-100 hover:text-white font-medium transition-colors text-sm lg:text-base">Jogos</a>
           <a href="#sobre" className="text-blue-100 hover:text-white font-medium transition-colors text-sm lg:text-base">Sobre</a>
+          <Link to="/ajuda" className="text-blue-100 hover:text-white font-medium transition-colors text-sm lg:text-base">Ajuda</Link>
 
           <AdminButton />
-          <a href="#contatos" className="bg-white hover:bg-blue-50 text-blue-900 rounded-full px-5 py-2.5 font-bold transition-colors text-sm lg:text-base">
-            Entre em contato
-          </a>
+          <Link to="/contato" className="bg-white hover:bg-blue-50 text-blue-900 rounded-full px-5 py-2.5 font-bold transition-colors text-sm lg:text-base">
+            Contato
+          </Link>
         </div>
 
         {/* Mobile Toggle */}
@@ -141,12 +150,13 @@ const Navbar = () => {
           <a href="#principais" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Principais</a>
           <a href="#jogos" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Jogos</a>
           <a href="#sobre" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Sobre</a>
-          <a href="#contatos" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Contatos</a>
+          <Link to="/ajuda" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Ajuda</Link>
+          <Link to="/contato" onClick={() => setIsOpen(false)} className="flex items-center h-11 px-3 rounded-xl text-white hover:bg-blue-800 font-semibold text-base transition-colors">Contato</Link>
           <div className="px-3 pt-1">
             <AdminButton />
           </div>
-          <a href="#contatos" onClick={() => setIsOpen(false)} className="block mt-3 text-center bg-white text-blue-900 rounded-full px-5 py-3 font-bold text-base shadow-md active:scale-95 transition-transform">
-            Entre em contato
+          <a href={SUPPORT_CONFIG.mailto} onClick={() => setIsOpen(false)} className="block mt-3 text-center bg-white text-blue-900 rounded-full px-5 py-3 font-bold text-base shadow-md active:scale-95 transition-transform">
+            {SUPPORT_CONFIG.contactButtonLabel}
           </a>
         </div>
       )}
@@ -598,7 +608,8 @@ const ContactAndFooter = ({
   onOpenTermsOfUse: () => void;
 }) => {
   const [formData, setFormData] = useState({ name: '', email: '', message: '' });
-  const [errors, setErrors] = useState({ email: '', message: '' });
+  const [privacyConsent, setPrivacyConsent] = useState(false);
+  const [errors, setErrors] = useState({ email: '', message: '', consent: '' });
   const [submitError, setSubmitError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -615,7 +626,7 @@ const ContactAndFooter = ({
     if (isSubmitting) return;
 
     let valid = true;
-    const newErrors = { email: '', message: '' };
+    const newErrors = { email: '', message: '', consent: '' };
     const trimmedEmail = formData.email.trim();
     const trimmedMessage = formData.message.trim();
     const trimmedName = formData.name.trim();
@@ -636,6 +647,11 @@ const ContactAndFooter = ({
       valid = false;
     }
 
+    if (!privacyConsent) {
+      newErrors.consent = 'Confirme a ciência da Política de Privacidade para enviar sua mensagem.';
+      valid = false;
+    }
+
     setErrors(newErrors);
     setSubmitError('');
 
@@ -647,11 +663,14 @@ const ContactAndFooter = ({
         name: trimmedName.slice(0, 120) || 'Visitante',
         email: trimmedEmail.slice(0, 160),
         message: trimmedMessage.slice(0, 2000),
+        consentAccepted: true,
+        acceptedPrivacyVersion: CURRENT_LEGAL_BUNDLE_VERSION,
         status: 'new',
         createdAt: serverTimestamp(),
       });
       setIsSubmitted(true);
       setFormData({ name: '', email: '', message: '' });
+      setPrivacyConsent(false);
       if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
       submitTimerRef.current = setTimeout(() => {
         setIsSubmitted(false);
@@ -669,18 +688,43 @@ const ContactAndFooter = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-14 sm:py-20 md:py-24">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 mb-12 sm:mb-16 border-b border-slate-800 pb-12 sm:pb-16">
           <div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-white mb-3 sm:mb-4">Contatos</h2>
-            <p className="text-sm sm:text-base md:text-lg text-slate-400 mb-6 sm:mb-8 max-w-md leading-relaxed">
-              Se tiver alguma dúvida sobre nossos jogos, parcerias ou qualquer outro assunto, entre em contato conosco.
+            <p className="text-xs font-bold uppercase tracking-widest text-cyan-400 mb-2">
+              {SUPPORT_CONFIG.name}
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold text-white mb-3 sm:mb-4">Contatos e Suporte Oficial</h2>
+            <p className="text-sm sm:text-base md:text-lg text-slate-400 mb-6 sm:mb-7 max-w-lg leading-relaxed">
+              {SUPPORT_CONFIG.purpose} Entre em contato pelo nosso e-mail oficial para dúvidas, problemas técnicos, sugestões ou denúncias.
             </p>
             <div className="space-y-5 sm:space-y-6">
               <div className="flex items-start gap-3.5 sm:gap-4">
-                <Mail className="w-5 h-5 sm:w-6 sm:h-6 text-blue-500 shrink-0 mt-1" />
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-medium text-slate-500 mb-0.5">E-mail</div>
-                  <a href="mailto:primevideoempresa@gmail.com" className="text-white hover:text-blue-400 font-medium text-sm sm:text-lg transition-colors break-all">primevideoempresa@gmail.com</a>
+                <Mail className="w-5 h-5 sm:w-6 sm:h-6 text-cyan-400 shrink-0 mt-1" />
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div>
+                    <div className="text-xs sm:text-sm font-medium text-slate-400 mb-1">
+                      E-mail oficial — {SUPPORT_CONFIG.name}
+                    </div>
+                    <CopyableSupportEmail />
+                  </div>
+                  <div className="pt-0.5">
+                    <SupportMailtoButton />
+                  </div>
                 </div>
               </div>
+
+              <div className="bg-slate-800/40 border border-slate-700/60 rounded-2xl p-4 sm:p-5">
+                <p className="text-xs font-bold uppercase tracking-wider text-cyan-400 mb-2.5">
+                  Tipos de atendimento
+                </p>
+                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs sm:text-sm text-slate-300">
+                  {SUPPORT_TOPICS.map((topic) => (
+                    <li key={topic.id} className="flex items-start gap-2">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
+                      <span>{topic.title}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
               <div className="flex items-start gap-3.5 sm:gap-4">
                 <MapPin className="w-5 h-5 sm:w-6 sm:h-6 text-blue-500 shrink-0 mt-1" />
                 <div>
@@ -733,6 +777,25 @@ const ContactAndFooter = ({
                    ></textarea>
                    {errors.message && <p className="text-red-400 text-xs sm:text-sm mt-1">{errors.message}</p>}
                  </div>
+                 <div>
+                   <label className="flex items-start gap-2.5 text-xs text-slate-300 leading-relaxed cursor-pointer">
+                     <input
+                       type="checkbox"
+                       checked={privacyConsent}
+                       onChange={(e) => setPrivacyConsent(e.target.checked)}
+                       className="mt-0.5 w-4 h-4 rounded border-slate-600 bg-slate-900 text-blue-500 focus:ring-blue-500 shrink-0"
+                     />
+                     <span>
+                       Li e concordo com o tratamento dos dados informados neste formulário para
+                       resposta ao contato, conforme a{' '}
+                       <Link to="/politica-de-privacidade" className="text-blue-400 underline hover:text-blue-300">
+                         Política de Privacidade (v{CURRENT_LEGAL_BUNDLE_VERSION})
+                       </Link>
+                       .
+                     </span>
+                   </label>
+                   {errors.consent && <p className="text-red-400 text-xs mt-1">{errors.consent}</p>}
+                 </div>
                    {submitError && (
                      <p className="text-red-400 text-xs sm:text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">{submitError}</p>
                    )}
@@ -744,8 +807,8 @@ const ContactAndFooter = ({
            </div>
          </div>
 
-         <div className="grid grid-cols-2 md:grid-cols-4 gap-6 sm:gap-8 mb-12 sm:mb-16">
-            <div className="col-span-2 md:col-span-1">
+         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8 mb-12 sm:mb-16">
+            <div className="sm:col-span-2 lg:col-span-1">
               <div className="text-white font-black text-lg sm:text-xl tracking-tight mb-4 sm:mb-6 flex items-center gap-2">
                 <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center shrink-0">
                   <Gamepad2 className="w-5 h-5 text-white" />
@@ -760,69 +823,88 @@ const ContactAndFooter = ({
               <h4 className="text-white font-bold text-sm sm:text-base mb-3 sm:mb-4">Nossos jogos</h4>
               <ul className="space-y-2 text-xs sm:text-sm text-slate-400">
                 <li><a href="https://play.google.com/store/apps/details?id=com.aistudio.cobrapromax.game&pcampaignid=web_share" target="_blank" rel="noopener noreferrer" className="hover:text-blue-400 transition-colors inline-block py-1">Google Play</a></li>
+                <li><a href="#jogos" className="hover:text-blue-400 transition-colors inline-block py-1">Catálogo Web</a></li>
               </ul>
+            </div>
+            <div>
+              <h4 className="text-white font-bold text-sm sm:text-base mb-3 sm:mb-4 flex items-center gap-1.5">
+                <Headphones className="w-4 h-4 text-cyan-400 shrink-0" />
+                <span>Suporte</span>
+              </h4>
+              <div className="space-y-3 text-xs sm:text-sm text-slate-400">
+                <p className="text-slate-300 font-semibold">{SUPPORT_CONFIG.name}</p>
+                <CopyableSupportEmail compact />
+                <div>
+                  <SupportMailtoButton size="sm" className="w-full sm:w-auto" />
+                </div>
+                <ul className="space-y-1 pt-1">
+                  <li>
+                    <Link to="/contato" className="hover:text-cyan-300 transition-colors inline-block py-1">
+                      Página de Contato
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/ajuda" className="hover:text-cyan-300 transition-colors inline-block py-1">
+                      Página de Ajuda
+                    </Link>
+                  </li>
+                </ul>
+              </div>
             </div>
             <div>
               <h4 className="text-white font-bold text-sm sm:text-base mb-3 sm:mb-4">Empresa</h4>
               <ul className="space-y-2 text-xs sm:text-sm text-slate-400">
                 <li><a href="#sobre" className="hover:text-blue-400 transition-colors inline-block py-1">Sobre o site</a></li>
-                <li><a href="#contatos" className="hover:text-blue-400 transition-colors inline-block py-1">Contatos</a></li>
+                <li><a href="#informacoes-do-site" className="hover:text-blue-400 transition-colors inline-block py-1">Informações do site</a></li>
+                <li><Link to="/contato" className="hover:text-blue-400 transition-colors inline-block py-1">Contatos</Link></li>
                 <li><Link to="/admin/login" className="hover:text-orange-400 transition-colors opacity-60 hover:opacity-100 inline-block py-1">Painel do Proprietário</Link></li>
               </ul>
             </div>
             <div>
-              <h4 className="text-white font-bold text-sm sm:text-base mb-3 sm:mb-4">Jurídico</h4>
-              <ul className="space-y-2 text-xs sm:text-sm text-slate-400">
+              <h4 className="text-white font-bold text-sm sm:text-base mb-3 sm:mb-4">Jurídico e Privacidade</h4>
+              <ul className="space-y-1.5 text-xs sm:text-sm text-slate-400">
                 <li>
-                  <button 
-                    type="button"
-                    onClick={onOpenTermsOfUse}
-                    className="hover:text-blue-400 transition-colors text-left cursor-pointer flex items-center gap-1.5 py-1"
-                  >
-                    <span>Termos de Uso</span>
-                  </button>
-                </li>
-                <li>
-                  <button 
-                    type="button"
-                    onClick={onOpenPrivacyPolicy}
-                    className="hover:text-blue-400 transition-colors text-left cursor-pointer flex items-center gap-1.5 py-1"
-                  >
-                    <span>Política de Privacidade</span>
-                  </button>
-                </li>
-                <li>
-                  <Link
-                    to="/subsurf/politica-de-privacidade"
-                    className="hover:text-blue-400 transition-colors inline-block py-1"
-                  >
-                    Privacidade – Sub Surf
+                  <Link to="/central-juridica" className="text-blue-400 hover:text-blue-300 font-semibold transition-colors inline-block py-1">
+                    Central Jurídica e LGPD
                   </Link>
                 </li>
                 <li>
-                  <Link
-                    to="/subsurf/excluir-conta"
-                    className="hover:text-blue-400 transition-colors inline-block py-1"
-                  >
-                    Excluir Conta – Sub Surf
+                  <Link to="/politica-de-privacidade" className="hover:text-blue-400 transition-colors inline-block py-1">
+                    Política de Privacidade
                   </Link>
                 </li>
                 <li>
-                  <button 
-                    type="button"
-                    onClick={onOpenCookiePolicy}
-                    className="hover:text-blue-400 transition-colors text-left cursor-pointer flex items-center gap-1.5 py-1"
-                  >
-                    <span>Política de Cookies</span>
-                  </button>
+                  <Link to="/termos-de-uso" className="hover:text-blue-400 transition-colors inline-block py-1">
+                    Termos de Uso e Serviço
+                  </Link>
                 </li>
                 <li>
-                  <button 
+                  <Link to="/politica-de-cookies" className="hover:text-blue-400 transition-colors inline-block py-1">
+                    Política de Cookies
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/politica-de-exclusao-de-dados" className="hover:text-blue-400 transition-colors inline-block py-1">
+                    Exclusão de Conta e Dados
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/subsurf/politica-de-privacidade" className="hover:text-blue-400 transition-colors inline-block py-1">
+                    Privacidade – App Sub Surf
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/subsurf/excluir-conta" className="hover:text-blue-400 transition-colors inline-block py-1">
+                    Excluir Conta – App Sub Surf
+                  </Link>
+                </li>
+                <li>
+                  <button
                     type="button"
                     onClick={onOpenCookiePreferences}
-                    className="text-xs text-slate-500 hover:text-slate-300 transition-colors text-left cursor-pointer py-1"
+                    className="text-xs text-slate-400 hover:text-white underline transition-colors text-left cursor-pointer py-1"
                   >
-                    <span>Preferências de Cookies</span>
+                    <span>Preferências de Privacidade</span>
                   </button>
                 </li>
               </ul>
@@ -832,7 +914,11 @@ const ContactAndFooter = ({
          <div className="flex flex-col md:flex-row items-center justify-between pt-6 sm:pt-8 border-t border-slate-800 text-xs sm:text-sm text-slate-500 gap-4 text-center md:text-left">
            <div>© 2026 COBRA GAMES JR. Todos os direitos reservados.</div>
            <div className="flex flex-wrap gap-3 sm:gap-4 items-center justify-center">
-             <button 
+             <Link to="/central-juridica" className="hover:text-slate-300 transition-colors py-1">
+               Central Jurídica
+             </Link>
+             <span className="text-slate-700 hidden sm:inline">•</span>
+             <button
                type="button"
                onClick={onOpenTermsOfUse}
                className="hover:text-slate-300 transition-colors cursor-pointer py-1"
@@ -840,21 +926,25 @@ const ContactAndFooter = ({
                <span>Termos de Uso</span>
              </button>
              <span className="text-slate-700 hidden sm:inline">•</span>
-             <button 
+             <button
                type="button"
                onClick={onOpenPrivacyPolicy}
                className="hover:text-slate-300 transition-colors cursor-pointer py-1"
              >
-               <span>Política de Privacidade</span>
+               <span>Privacidade</span>
              </button>
              <span className="text-slate-700 hidden sm:inline">•</span>
-             <button 
+             <button
                type="button"
                onClick={onOpenCookiePolicy}
                className="hover:text-slate-300 transition-colors cursor-pointer font-medium text-slate-400 py-1"
              >
-               <span>Política de Cookies</span>
+               <span>Cookies</span>
              </button>
+             <span className="text-slate-700 hidden sm:inline">•</span>
+             <Link to="/central-juridica#canal-lgpd" className="hover:text-slate-300 transition-colors py-1">
+               Canal LGPD
+             </Link>
            </div>
          </div>
       </div>
@@ -888,11 +978,48 @@ export default function App() {
     AnalyticsService.trackPageView(location.pathname);
   }, [location.pathname]);
 
+  const isAdminRoute = location.pathname.startsWith('/admin');
+
   return (
     <ErrorBoundary>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/game/:gameId" element={<GamePlayerPage />} />
+
+        {/* Páginas de Contato e Ajuda (Suporte Oficial) */}
+        <Route path="/contato" element={<ContactPage />} />
+        <Route path="/contatos" element={<ContactPage />} />
+        <Route path="/suporte" element={<ContactPage />} />
+        <Route path="/ajuda" element={<HelpPage />} />
+        <Route path="/central-de-ajuda" element={<HelpPage />} />
+        <Route path="/help" element={<HelpPage />} />
+
+        {/* Central Jurídica e Políticas da Plataforma */}
+        <Route path="/central-juridica" element={<LegalCenterPage />} />
+        <Route path="/juridico" element={<LegalCenterPage />} />
+        <Route path="/legal" element={<LegalCenterPage />} />
+        <Route path="/privacidade" element={<LegalCenterPage />} />
+        <Route path="/politica-de-privacidade" element={<LegalDocumentPage forcedSlug="politica-de-privacidade" />} />
+        <Route path="/politica-privacidade" element={<LegalDocumentPage forcedSlug="politica-de-privacidade" />} />
+        <Route path="/termos-de-uso" element={<LegalDocumentPage forcedSlug="termos-de-uso" />} />
+        <Route path="/termos-de-servico" element={<LegalDocumentPage forcedSlug="termos-de-uso" />} />
+        <Route path="/termos" element={<LegalDocumentPage forcedSlug="termos-de-uso" />} />
+        <Route path="/politica-de-cookies" element={<LegalDocumentPage forcedSlug="politica-de-cookies" />} />
+        <Route path="/politica-cookies" element={<LegalDocumentPage forcedSlug="politica-de-cookies" />} />
+        <Route path="/politica-de-protecao-de-dados" element={<LegalDocumentPage forcedSlug="politica-de-protecao-de-dados" />} />
+        <Route path="/protecao-de-dados" element={<LegalDocumentPage forcedSlug="politica-de-protecao-de-dados" />} />
+        <Route path="/politica-de-seguranca" element={<LegalDocumentPage forcedSlug="politica-de-seguranca" />} />
+        <Route path="/politica-de-compartilhamento-de-dados" element={<LegalDocumentPage forcedSlug="politica-de-compartilhamento-de-dados" />} />
+        <Route path="/politica-de-exclusao-de-dados" element={<LegalDocumentPage forcedSlug="politica-de-exclusao-de-dados" />} />
+        <Route path="/politica-de-exclusao-de-conta-e-dados" element={<LegalDocumentPage forcedSlug="politica-de-exclusao-de-dados" />} />
+        <Route path="/direitos-autorais" element={<LegalDocumentPage forcedSlug="direitos-autorais" />} />
+        <Route path="/propriedade-intelectual" element={<LegalDocumentPage forcedSlug="direitos-autorais" />} />
+        <Route path="/regras-dos-jogos" element={<LegalDocumentPage forcedSlug="regras-dos-jogos" />} />
+        <Route path="/regras-de-contas" element={<LegalDocumentPage forcedSlug="regras-de-contas" />} />
+        <Route path="/politica-de-anuncios" element={<LegalDocumentPage forcedSlug="politica-de-anuncios" />} />
+        <Route path="/juridico/:slug" element={<LegalDocumentPage />} />
+
+        {/* Aplicativo Sub Surf (Google Play) */}
         <Route path="/politica-privacidade-sub-surf" element={<SubSurfPrivacyPolicyPage />} />
         <Route path="/sub-surf/politica-privacidade" element={<SubSurfPrivacyPolicyPage />} />
         <Route path="/subsurf/politica-de-privacidade" element={<SubSurfPrivacyPolicyPage />} />
@@ -901,11 +1028,14 @@ export default function App() {
         <Route path="/subsurf/excluir-conta" element={<SubSurfDeleteAccountPage />} />
         <Route path="/sub-surf/excluir-conta" element={<SubSurfDeleteAccountPage />} />
         <Route path="/delete-account" element={<SubSurfDeleteAccountPage />} />
+
+        {/* Painel Administrativo */}
         <Route path="/admin" element={<ProtectedAdminRoute />} />
         <Route path="/admin/login" element={<AdminLoginPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-      {!location.pathname.startsWith('/admin') && <ToastNotification />}
+      {!isAdminRoute && <ToastNotification />}
+      {!isAdminRoute && <CookieConsentBanner />}
     </ErrorBoundary>
   );
 }
@@ -914,7 +1044,6 @@ function Home() {
   const [isCookiePolicyOpen, setIsCookiePolicyOpen] = useState(false);
   const [isPrivacyPolicyOpen, setIsPrivacyPolicyOpen] = useState(false);
   const [isTermsOfUseOpen, setIsTermsOfUseOpen] = useState(false);
-  const [isCookiePreferencesOpen, setIsCookiePreferencesOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('Todos');
 
   const handleNavigateToCategory = (catName?: string) => {
@@ -976,7 +1105,7 @@ function Home() {
 
       <ContactAndFooter 
         onOpenCookiePolicy={() => setIsCookiePolicyOpen(true)}
-        onOpenCookiePreferences={() => setIsCookiePreferencesOpen(true)}
+        onOpenCookiePreferences={() => LegalService.openPrivacyPreferences()}
         onOpenPrivacyPolicy={() => setIsPrivacyPolicyOpen(true)}
         onOpenTermsOfUse={() => setIsTermsOfUseOpen(true)}
       />
@@ -990,7 +1119,7 @@ function Home() {
             history.pushState('', document.title, window.location.pathname + window.location.search);
           }
         }}
-        onOpenPreferences={() => setIsCookiePreferencesOpen(true)}
+        onOpenPreferences={() => LegalService.openPrivacyPreferences()}
       />
 
       {/* Complete Privacy Policy Modal */}
@@ -1021,13 +1150,6 @@ function Home() {
           setIsTermsOfUseOpen(false);
           setIsPrivacyPolicyOpen(true);
         }}
-      />
-
-      {/* Cookie Consent Banner and Preferences Modal */}
-      <CookieConsentBanner 
-        onOpenPolicy={() => setIsCookiePolicyOpen(true)}
-        isPreferencesOpen={isCookiePreferencesOpen}
-        setIsPreferencesOpen={setIsCookiePreferencesOpen}
       />
     </div>
   );

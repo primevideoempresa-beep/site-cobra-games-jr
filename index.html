@@ -55,17 +55,41 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/favicon-180x180.png" />
 
+    <!-- Google Consent Mode v2 (LGPD: negado por padrão até consentimento explícito) -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){try { dataLayer.push(arguments); } catch(e){}}
+      (function () {
+        var analyticsGranted = false;
+        var marketingGranted = false;
+        try {
+          var raw = window.localStorage.getItem('cobra_games_cookie_consent_v2');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            analyticsGranted = parsed && parsed.analytics === true;
+            marketingGranted = parsed && parsed.marketing === true;
+          }
+        } catch (e) {}
+        gtag('consent', 'default', {
+          ad_storage: marketingGranted ? 'granted' : 'denied',
+          ad_user_data: marketingGranted ? 'granted' : 'denied',
+          ad_personalization: marketingGranted ? 'granted' : 'denied',
+          analytics_storage: analyticsGranted ? 'granted' : 'denied',
+          functionality_storage: 'granted',
+          security_storage: 'granted',
+          wait_for_update: 500
+        });
+      })();
+    </script>
+
     <!-- Google AdSense -->
     <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6014151375770402"
      crossorigin="anonymous" onerror="console.warn('[AdSense] Script unavailable or blocked')"></script>
     <!-- Google tag (gtag.js) -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-FPY963T1JC" onerror="console.warn('[GTag] Script unavailable or blocked')"></script>
     <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){try { dataLayer.push(arguments); } catch(e){}}
       gtag('js', new Date());
-
-      gtag('config', 'G-FPY963T1JC');
+      gtag('config', 'G-FPY963T1JC', { anonymize_ip: true });
     </script>
 
     <!-- Dados Estruturados Schema.org -->
@@ -80,7 +104,7 @@
             "logo": "https://www.cobragamesjr.com.br/favicon-512.png",
             "image": "https://www.cobragamesjr.com.br/og-image.jpg",
             "description": "Entre no universo COBRA GAMES JR! Descubra jogos online, divirta-se com diferentes aventuras e desafios e aproveite nossa plataforma de entretenimento.",
-            "email": "primevideoempresa@gmail.com",
+            "email": "suportecobragamesjr@gmail.com",
             "address": {
               "@type": "PostalAddress",
               "addressCountry": "BR"

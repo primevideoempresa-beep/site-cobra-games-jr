@@ -1,5 +1,8 @@
 import React from 'react';
-import { Gamepad2, Globe, ShieldCheck, Smartphone, Zap } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Gamepad2, Globe, Headphones, HelpCircle, Info, ShieldCheck, Smartphone, Zap } from 'lucide-react';
+import { SUPPORT_CONFIG, SUPPORT_TOPICS } from '../lib/supportConfig';
+import { CopyableSupportEmail, SupportMailtoButton } from './SupportContactPanel';
 
 const SITE_PILLARS = [
   {
@@ -24,7 +27,7 @@ const SITE_PILLARS = [
     icon: ShieldCheck,
     title: 'Ambiente transparente e seguro',
     description:
-      'Operamos com políticas claras de privacidade, cookies e termos de uso, além de canal de atendimento direto para dúvidas, suporte e parcerias.',
+      'Operamos com políticas claras de privacidade, cookies e termos de uso, além de canal oficial de suporte para dúvidas, sugestões e atendimento.',
   },
 ];
 
@@ -35,7 +38,7 @@ export const SiteDescriptionSection: React.FC = () => {
       aria-labelledby="sobre-heading"
       className="bg-slate-50 border-t border-slate-200/80 py-14 sm:py-20 md:py-24"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-12">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
           {/* Editorial description column */}
           <div className="lg:col-span-6 space-y-5">
@@ -81,12 +84,12 @@ export const SiteDescriptionSection: React.FC = () => {
                 <Gamepad2 className="w-4 h-4 shrink-0" />
                 <span>Explorar catálogo de jogos</span>
               </a>
-              <a
-                href="#contatos"
+              <Link
+                to="/contato"
                 className="inline-flex items-center gap-2 bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 font-bold text-sm px-6 py-3 rounded-full transition-colors"
               >
                 <span>Falar com a equipe</span>
-              </a>
+              </Link>
             </div>
           </div>
 
@@ -109,7 +112,69 @@ export const SiteDescriptionSection: React.FC = () => {
             })}
           </div>
         </div>
+
+        {/* Painel de informações do site — Tema escuro Cobra Games Jr */}
+        <div
+          id="informacoes-do-site"
+          className="bg-slate-900 text-slate-200 rounded-3xl border border-slate-800 p-6 sm:p-8 lg:p-10 shadow-2xl"
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-7 space-y-4">
+              <div className="flex items-center gap-2.5 text-cyan-400 text-xs font-bold uppercase tracking-widest">
+                <Info className="w-4 h-4 shrink-0" />
+                <span>Painel de Informações do Site</span>
+              </div>
+              <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                {SUPPORT_CONFIG.name} — Canal Oficial de Atendimento
+              </h3>
+              <p className="text-sm text-slate-400 leading-relaxed">
+                {SUPPORT_CONFIG.purpose} Sempre que precisar de auxílio técnico, tiver dúvidas sobre
+                os jogos ou quiser enviar uma sugestão, utilize o e-mail oficial abaixo:
+              </p>
+
+              <div className="space-y-1.5 pt-1">
+                <span className="block text-xs font-semibold text-slate-400">
+                  E-mail oficial de suporte:
+                </span>
+                <CopyableSupportEmail />
+              </div>
+
+              <div className="pt-2 flex flex-wrap items-center gap-3">
+                <SupportMailtoButton />
+                <Link
+                  to="/ajuda"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-bold text-sm transition-colors"
+                >
+                  <HelpCircle className="w-4 h-4 shrink-0 text-cyan-300" />
+                  <span>Página de Ajuda</span>
+                </Link>
+                <Link
+                  to="/contato"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 min-h-[44px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-bold text-sm transition-colors"
+                >
+                  <Headphones className="w-4 h-4 shrink-0 text-cyan-300" />
+                  <span>Página de Contato</span>
+                </Link>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 bg-slate-950/70 border border-slate-800 rounded-2xl p-5 space-y-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-cyan-400">
+                Assuntos atendidos pelo suporte
+              </p>
+              <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
+                {SUPPORT_TOPICS.map((topic) => (
+                  <li key={topic.id} className="flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0" />
+                    <span>{topic.title}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );
 };
+

@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Copy, Mail } from 'lucide-react';
+import { Check, Copy, Mail, Send } from 'lucide-react';
+import { LegalService } from '../services/legalService';
 
 export const SubSurfDeleteAccountPage: React.FC = () => {
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [playerId, setPlayerId] = useState('');
   const [notes, setNotes] = useState('');
+  const [confirmIrreversible, setConfirmIrreversible] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [protocol, setProtocol] = useState<string | null>(null);
+  const [submittingOnline, setSubmittingOnline] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -53,20 +58,54 @@ export const SubSurfDeleteAccountPage: React.FC = () => {
     if (!validateEmail()) return;
     const subject = encodeURIComponent('Exclusão de Conta – Sub Surf – Cobra Games Jr');
     const body = encodeURIComponent(buildMessage());
-    window.location.href = `mailto:suporte@cobragamesjr.com?subject=${subject}&body=${body}`;
-    setFeedback('Seu aplicativo de e-mail foi aberto com a solicitação preenchida para suporte@cobragamesjr.com.');
+    window.location.href = `mailto:suportecobragamesjr@gmail.com?subject=${subject}&body=${body}`;
+    setFeedback('Seu aplicativo de e-mail foi aberto com a solicitação preenchida para suportecobragamesjr@gmail.com.');
+  };
+
+  const handleRegisterOnline = async () => {
+    if (!validateEmail()) return;
+    if (!confirmIrreversible) {
+      setError('Marque a caixa de ciência da irreversibilidade para registrar o protocolo online.');
+      return;
+    }
+    setError('');
+    setSubmittingOnline(true);
+    try {
+      const detailsText = [
+        'Solicitação de exclusão permanente de conta e dados do aplicativo Sub Surf (com.cobragamesjr.subsurf).',
+        playerId.trim() ? `ID de Jogador: ${playerId.trim()}` : '',
+        notes.trim() ? `Observações: ${notes.trim()}` : ''
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const res = await LegalService.submitPrivacyRequest({
+        type: 'exclusao',
+        scope: 'sub_surf_app',
+        fullName: fullName.trim() || 'Titular de Conta Sub Surf',
+        email: email.trim(),
+        details: detailsText
+      });
+      setProtocol(res.protocol);
+      setFeedback(`Solicitação registrada com sucesso sob o protocolo ${res.protocol}. A exclusão será verificada e concluída manualmente em até 15 dias.`);
+      setConfirmIrreversible(false);
+    } catch {
+      setError('Não foi possível registrar online agora. Utilize o botão "Abrir e-mail de solicitação" ou envie diretamente para suportecobragamesjr@gmail.com.');
+    } finally {
+      setSubmittingOnline(false);
+    }
   };
 
   const handleCopyText = async () => {
     if (!validateEmail()) return;
-    const text = `Para: suporte@cobragamesjr.com\nAssunto: Exclusão de Conta – Sub Surf – Cobra Games Jr\n\n${buildMessage()}`;
+    const text = `Para: suportecobragamesjr@gmail.com\nAssunto: Exclusão de Conta – Sub Surf – Cobra Games Jr\n\n${buildMessage()}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      setFeedback('Texto da solicitação copiado! Envie para suporte@cobragamesjr.com.');
+      setFeedback('Texto da solicitação copiado! Envie para suportecobragamesjr@gmail.com.');
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
-      setFeedback('Envie seu pedido diretamente para suporte@cobragamesjr.com.');
+      setFeedback('Envie seu pedido diretamente para suportecobragamesjr@gmail.com.');
     }
   };
 
@@ -102,7 +141,9 @@ export const SubSurfDeleteAccountPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-3.5">
             <span>Cobra Games Jr</span>
             <span aria-hidden="true">·</span>
-            <span>Exclusão de Conta e Dados</span>
+            <span>Versão v2.0.0</span>
+            <span aria-hidden="true">·</span>
+            <span>Atualização: 24 de dezembro de 2026</span>
             <span aria-hidden="true">·</span>
             <span>LGPD, GDPR &amp; Google Play</span>
           </div>
@@ -134,8 +175,8 @@ export const SubSurfDeleteAccountPage: React.FC = () => {
             <div>
               <dt className="text-xs font-semibold text-slate-500 mb-1">E-mail de Exclusão</dt>
               <dd className="text-sm font-semibold">
-                <a href="mailto:suporte@cobragamesjr.com" className="text-blue-900 hover:underline break-all">
-                  suporte@cobragamesjr.com
+                <a href="mailto:suportecobragamesjr@gmail.com" className="text-blue-900 hover:underline break-all">
+                  suportecobragamesjr@gmail.com
                 </a>
               </dd>
             </div>
@@ -173,13 +214,28 @@ export const SubSurfDeleteAccountPage: React.FC = () => {
             </h2>
             <p className="max-w-[68ch]">
               Caso já tenha desinstalado o aplicativo ou prefira solicitar a remoção por e-mail, envie uma mensagem para{' '}
-              <a href="mailto:suporte@cobragamesjr.com" className="text-blue-900 font-medium hover:underline">
-                suporte@cobragamesjr.com
+              <a href="mailto:suportecobragamesjr@gmail.com" className="text-blue-900 font-medium hover:underline">
+                suportecobragamesjr@gmail.com
               </a>{' '}
               com o assunto <strong className="font-semibold text-slate-900">Exclusão de Conta – Sub Surf</strong> informando o e-mail da conta Google vinculada e, se disponível, o seu <strong className="font-semibold text-slate-900">ID de Jogador</strong>.
             </p>
 
             <form onSubmit={handleSubmit} noValidate className="space-y-4 max-w-xl pt-2">
+              <div className="space-y-1.5">
+                <label htmlFor="delete-account-name" className="block text-sm font-semibold text-slate-900">
+                  Nome completo (opcional para e-mail / recomendado para protocolo)
+                </label>
+                <input
+                  id="delete-account-name"
+                  type="text"
+                  maxLength={120}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Seu nome completo"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-slate-900 text-sm focus:outline-none focus:border-blue-900 focus:ring-2 focus:ring-blue-900/15"
+                />
+              </div>
+
               <div className="space-y-1.5">
                 <label htmlFor="delete-account-email" className="block text-sm font-semibold text-slate-900">
                   E-mail da conta Google vinculada *
@@ -227,6 +283,18 @@ export const SubSurfDeleteAccountPage: React.FC = () => {
                 />
               </div>
 
+              <label className="flex items-start gap-2.5 text-xs text-slate-700 leading-relaxed cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={confirmIrreversible}
+                  onChange={(e) => setConfirmIrreversible(e.target.checked)}
+                  className="mt-0.5 w-4 h-4 rounded border-slate-300 text-blue-900 focus:ring-blue-900 shrink-0"
+                />
+                <span>
+                  Estou ciente de que a exclusão da conta e dos dados em nuvem é definitiva e irreversível após confirmação de titularidade pela equipe.
+                </span>
+              </label>
+
               {error && (
                 <p role="alert" className="text-sm font-semibold text-red-800">
                   {error}
@@ -235,11 +303,20 @@ export const SubSurfDeleteAccountPage: React.FC = () => {
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
+                  type="button"
+                  disabled={submittingOnline}
+                  onClick={handleRegisterOnline}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-lg bg-blue-900 hover:bg-blue-950 disabled:bg-slate-400 text-white text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>{submittingOnline ? 'Registrando...' : 'Registrar protocolo online'}</span>
+                </button>
+                <button
                   type="submit"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] rounded-lg bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-sm font-semibold transition-colors cursor-pointer"
                 >
                   <Mail className="w-4 h-4" />
-                  <span>Abrir e-mail de solicitação</span>
+                  <span>Abrir e-mail</span>
                 </button>
                 <button
                   type="button"
@@ -247,9 +324,15 @@ export const SubSurfDeleteAccountPage: React.FC = () => {
                   className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 text-sm font-semibold transition-colors cursor-pointer"
                 >
                   {copied ? <Check className="w-4 h-4 text-emerald-700" /> : <Copy className="w-4 h-4 text-slate-500" />}
-                  <span>{copied ? 'Texto copiado' : 'Copiar texto da solicitação'}</span>
+                  <span>{copied ? 'Texto copiado' : 'Copiar texto'}</span>
                 </button>
               </div>
+
+              {protocol && (
+                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg text-sm text-emerald-900">
+                  <strong>Protocolo gerado:</strong> <code className="font-mono font-bold">{protocol}</code>
+                </div>
+              )}
 
               {feedback && (
                 <p aria-live="polite" className="text-sm font-semibold text-emerald-800">
@@ -280,8 +363,8 @@ export const SubSurfDeleteAccountPage: React.FC = () => {
             <ul className="list-disc pl-5 space-y-2.5 max-w-[68ch]">
               <li>
                 <strong className="font-semibold text-slate-900">Prazo de exclusão:</strong> solicitações feitas pelo aplicativo são processadas imediatamente; solicitações enviadas por e-mail para{' '}
-                <a href="mailto:suporte@cobragamesjr.com" className="text-blue-900 font-medium hover:underline">
-                  suporte@cobragamesjr.com
+                <a href="mailto:suportecobragamesjr@gmail.com" className="text-blue-900 font-medium hover:underline">
+                  suportecobragamesjr@gmail.com
                 </a>{' '}
                 são validadas e concluídas em até <strong className="font-semibold text-slate-900">15 dias</strong>.
               </li>
@@ -303,11 +386,12 @@ export const SubSurfDeleteAccountPage: React.FC = () => {
           <div>© 2026 Cobra Games Jr. Todos os direitos reservados.</div>
           <div className="flex flex-wrap items-center gap-5">
             <Link to="/" className="hover:text-slate-900 transition-colors">Início</Link>
+            <Link to="/central-juridica" className="hover:text-slate-900 transition-colors">Central Jurídica</Link>
             <Link to="/subsurf/politica-de-privacidade" className="hover:text-slate-900 transition-colors">
               Política de Privacidade – Sub Surf
             </Link>
-            <a href="/politica-privacidade.html" className="hover:text-slate-900 transition-colors">Política Geral</a>
-            <a href="/termos-de-uso.html" className="hover:text-slate-900 transition-colors">Termos de Uso</a>
+            <Link to="/politica-de-privacidade" className="hover:text-slate-900 transition-colors">Política Geral</Link>
+            <Link to="/termos-de-uso" className="hover:text-slate-900 transition-colors">Termos de Uso</Link>
           </div>
         </div>
       </footer>

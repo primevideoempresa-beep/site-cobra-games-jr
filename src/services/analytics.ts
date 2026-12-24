@@ -7,6 +7,7 @@ import {
   increment 
 } from 'firebase/firestore';
 import { db, logFirebaseEvent } from '../lib/firebase';
+import { CONSENT_UPDATED_EVENT, LegalService } from './legalService';
 // Removed uuid import to use native crypto.randomUUID()
 
 
@@ -68,7 +69,20 @@ export class AnalyticsService {
   private static sessionId: string | null = null;
   private static initPromise: Promise<void> | null = null;
 
+  static hasConsent(): boolean {
+    return LegalService.hasAnalyticsConsent();
+  }
+
+  static resetSessionState(): void {
+    this.visitorId = null;
+    this.sessionId = null;
+    this.initPromise = null;
+  }
+
   static getRetentionCohort(): { daysSinceFirstVisit: number; cohort: string; isReturning: boolean; careerPlays: number } {
+    if (!this.hasConsent()) {
+      return { daysSinceFirstVisit: 0, cohort: 'D0_new', isReturning: false, careerPlays: 0 };
+    }
     try {
       let firstVisitStr = safeStorage.getItem(FIRST_VISIT_KEY, 'local');
       if (!firstVisitStr) {
@@ -93,6 +107,10 @@ export class AnalyticsService {
   }
 
   static async init() {
+    if (!this.hasConsent()) {
+      this.resetSessionState();
+      return;
+    }
     if (this.initPromise) return this.initPromise;
 
     this.initPromise = (async () => {
@@ -417,6 +435,7 @@ export class AnalyticsService {
   }
 
   private static async trackEvent(type: string, metadata: any = {}) {
+    if (!this.hasConsent()) return;
     if (!this.visitorId || !this.sessionId) {
       if (this.initPromise) {
         await this.initPromise.catch(() => {});
@@ -474,5 +493,16 @@ export class AnalyticsService {
     if (ua.includes('Edge')) return 'Edge';
     return 'Other';
   }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(CONSENT_UPDATED_EVENT, (ev: Event) => {
+    const detail = (ev as CustomEvent)?.detail;
+    if (detail?.analytics === true) {
+      AnalyticsService.init().catch(() => {});
+    } else {
+      AnalyticsService.resetSessionState();
+    }
+  });
 }
 

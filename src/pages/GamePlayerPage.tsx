@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Maximize2,
@@ -717,7 +717,40 @@ export const GamePlayerPage: React.FC = () => {
       </main>
 
       {!isFullscreen && (
-        <footer className="bg-slate-950 p-4 text-center border-t border-white/5 shrink-0">
+        <footer className="bg-slate-950 p-4 text-center border-t border-white/5 shrink-0 space-y-2">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-[11px] text-slate-400 font-semibold">
+            <Link to="/ajuda" className="hover:text-white transition-colors">
+              Ajuda
+            </Link>
+            <Link to="/contato" className="hover:text-white transition-colors">
+              Contato
+            </Link>
+            <a
+              href="mailto:suportecobragamesjr@gmail.com"
+              className="text-cyan-400 hover:text-white transition-colors"
+            >
+              Suporte: suportecobragamesjr@gmail.com
+            </a>
+            <Link to="/central-juridica" className="hover:text-white transition-colors">
+              Central Jurídica
+            </Link>
+            <Link to="/politica-de-privacidade" className="hover:text-white transition-colors">
+              Privacidade
+            </Link>
+            <Link to="/termos-de-uso" className="hover:text-white transition-colors">
+              Termos de Uso
+            </Link>
+            <Link to="/regras-dos-jogos" className="hover:text-white transition-colors">
+              Regras dos Jogos
+            </Link>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('cobra-open-privacy-preferences'))}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              Preferências de Privacidade
+            </button>
+          </div>
           <p className="text-[10px] text-slate-600 font-bold uppercase tracking-widest">
             © 2026 Cobra Games Jr — Todos os direitos reservados
           </p>

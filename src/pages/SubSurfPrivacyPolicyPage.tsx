@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, Printer } from 'lucide-react';
+import { SupportContactCard } from '../components/SupportContactPanel';
 
 const TOC_ITEMS = [
   { id: 'resumo', num: '00', label: 'Resumo Rápido' },
@@ -74,9 +75,11 @@ export const SubSurfPrivacyPolicyPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-4">
             <span>Cobra Games Jr</span>
             <span aria-hidden="true">·</span>
+            <span>Versão v2.0.0</span>
+            <span aria-hidden="true">·</span>
             <span>LGPD &amp; GDPR</span>
             <span aria-hidden="true">·</span>
-            <span>Última atualização: 16 de dezembro de 2026</span>
+            <span>Publicação: 16 de dezembro de 2026 · Atualização: 24 de dezembro de 2026</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-slate-900 leading-[1.15] max-w-3xl text-balance mb-4">
@@ -106,14 +109,14 @@ export const SubSurfPrivacyPolicyPage: React.FC = () => {
             <div>
               <dt className="text-xs font-semibold text-slate-500 mb-1">Contato de Privacidade</dt>
               <dd className="text-sm font-semibold">
-                <a href="mailto:suporte@cobragamesjr.com" className="text-blue-900 hover:underline break-all">
-                  suporte@cobragamesjr.com
+                <a href="mailto:suportecobragamesjr@gmail.com" className="text-blue-900 hover:underline break-all select-all">
+                  suportecobragamesjr@gmail.com
                 </a>
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold text-slate-500 mb-1">Última atualização</dt>
-              <dd className="text-sm font-semibold text-slate-900">16 de dezembro de 2026</dd>
+              <dt className="text-xs font-semibold text-slate-500 mb-1">Versão e Atualização</dt>
+              <dd className="text-sm font-semibold text-slate-900">v2.0.0 · 24 de dezembro de 2026</dd>
             </div>
           </dl>
 
@@ -184,8 +187,8 @@ export const SubSurfPrivacyPolicyPage: React.FC = () => {
             </p>
             <p className="max-w-[70ch]">
               Para dúvidas sobre privacidade, exercício de direitos de titulares de dados ou solicitações de pais/responsáveis legais, entre em contato pelo e-mail:{' '}
-              <a href="mailto:suporte@cobragamesjr.com" className="text-blue-900 font-medium hover:underline">
-                suporte@cobragamesjr.com
+              <a href="mailto:suportecobragamesjr@gmail.com" className="text-blue-900 font-medium hover:underline break-all select-all">
+                suportecobragamesjr@gmail.com
               </a>.
             </p>
           </section>
@@ -294,8 +297,8 @@ export const SubSurfPrivacyPolicyPage: React.FC = () => {
             <h2 className="text-xl font-bold text-slate-900 tracking-tight">7. Privacidade de Crianças e Adolescentes</h2>
             <p className="max-w-[70ch]">
               Respeitamos o Art. 14 da LGPD, a COPPA e a Política para Famílias do Google Play. O aplicativo disponibiliza a declaração de ano de nascimento nas Configurações para adequar o tratamento de privacidade e consentimento. Não coletamos intencionalmente dados pessoais de crianças sem o consentimento dos pais ou responsáveis legais. Pais ou responsáveis podem solicitar remoção imediata por e-mail:{' '}
-              <a href="mailto:suporte@cobragamesjr.com" className="text-blue-900 font-medium hover:underline">
-                suporte@cobragamesjr.com
+              <a href="mailto:suportecobragamesjr@gmail.com" className="text-blue-900 font-medium hover:underline break-all select-all">
+                suportecobragamesjr@gmail.com
               </a>.
             </p>
           </section>
@@ -314,8 +317,8 @@ export const SubSurfPrivacyPolicyPage: React.FC = () => {
                   página de exclusão de conta
                 </Link>{' '}
                 ou enviando solicitação para{' '}
-                <a href="mailto:suporte@cobragamesjr.com" className="text-blue-900 font-medium hover:underline">
-                  suporte@cobragamesjr.com
+                <a href="mailto:suportecobragamesjr@gmail.com" className="text-blue-900 font-medium hover:underline break-all select-all">
+                  suportecobragamesjr@gmail.com
                 </a>{' '}
                 com seu ID de Jogador.
               </li>
@@ -338,12 +341,9 @@ export const SubSurfPrivacyPolicyPage: React.FC = () => {
             <p className="max-w-[70ch]">
               Podemos atualizar esta Política de Privacidade periodicamente para refletir melhorias no jogo ou exigências legais. A data da última atualização estará sempre indicada no topo deste documento.
             </p>
-            <div className="p-5 bg-slate-50 border border-slate-200 rounded-lg flex flex-col gap-1">
-              <span className="text-xs font-medium text-slate-500">Contato oficial de privacidade</span>
-              <a href="mailto:suporte@cobragamesjr.com" className="text-base font-bold text-blue-900 hover:underline break-all">
-                suporte@cobragamesjr.com
-              </a>
-            </div>
+            <SupportContactCard
+              description="Contato oficial de privacidade e suporte do Cobra Games Jr e do aplicativo Sub Surf."
+            />
           </section>
         </main>
       </div>
@@ -353,9 +353,10 @@ export const SubSurfPrivacyPolicyPage: React.FC = () => {
           <div>© 2026 Cobra Games Jr. Todos os direitos reservados.</div>
           <div className="flex flex-wrap items-center gap-5">
             <Link to="/" className="hover:text-slate-900 transition-colors">Início</Link>
-            <a href="/politica-privacidade.html" className="hover:text-slate-900 transition-colors">Política Geral</a>
-            <a href="/politica-cookies.html" className="hover:text-slate-900 transition-colors">Cookies</a>
-            <a href="/termos-de-uso.html" className="hover:text-slate-900 transition-colors">Termos de Uso</a>
+            <Link to="/central-juridica" className="hover:text-slate-900 transition-colors">Central Jurídica</Link>
+            <Link to="/politica-de-privacidade" className="hover:text-slate-900 transition-colors">Política Geral</Link>
+            <Link to="/politica-de-cookies" className="hover:text-slate-900 transition-colors">Cookies</Link>
+            <Link to="/termos-de-uso" className="hover:text-slate-900 transition-colors">Termos de Uso</Link>
           </div>
         </div>
       </footer>
