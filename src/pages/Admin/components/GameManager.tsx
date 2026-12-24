@@ -39,6 +39,7 @@ import {
 } from '../../../lib/publisherApi';
 import { LoggerService } from '../../../services/logger';
 import { CatalogService } from '../../../services/catalogService';
+import { buildGameSeo } from '../../../lib/seo';
 import { uploadImageFile } from '../../../lib/imageUpload';
 import {
   inspectGameZipInBrowser,
@@ -1251,6 +1252,47 @@ export const GameManager: React.FC<GameManagerProps> = ({ sharedGames }) => {
                     <input value={formData.maintenanceMessage || ''} onChange={(e) => setFormData({ ...formData, maintenanceMessage: e.target.value })} placeholder="Mensagem de manutenção..." className="w-full bg-zinc-900 border border-amber-500/40 rounded-xl px-4 py-2.5 text-white text-xs" />
                   )}
                 </div>
+
+                {/* Live Read-Only Preview of Auto-Generated SEO Metadata */}
+                {formData.title?.trim() && (() => {
+                  const previewSeo = buildGameSeo({
+                    id: editingGame?.id || formData.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'novo-jogo',
+                    title: formData.title,
+                    category: formData.category || 'Ação',
+                    stats: formData.stats || '',
+                    description: formData.description || '',
+                    image: formData.image || '',
+                    iframeUrl: formData.iframeUrl || '',
+                    playStoreUrl: formData.playStoreUrl || '',
+                    appStoreUrl: formData.appStoreUrl || '',
+                    version: formData.version || '1.0.0',
+                    isFeatured: Boolean(formData.isFeatured),
+                    isUnderMaintenance: Boolean(formData.isUnderMaintenance),
+                  });
+                  return (
+                    <div className="md:col-span-2 p-4 rounded-2xl bg-blue-950/30 border border-blue-500/25 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] uppercase font-black tracking-widest text-cyan-400">
+                          SEO Automático Gerado (Google &amp; Redes Sociais)
+                        </span>
+                        <span className="text-[10px] font-mono text-zinc-400">
+                          Schema: VideoGame + SoftwareApplication
+                        </span>
+                      </div>
+                      <p className="text-xs font-bold text-blue-300 leading-snug">{previewSeo.title}</p>
+                      <p className="text-[11px] font-mono text-emerald-400 break-all">
+                        {previewSeo.friendlyUrl}
+                      </p>
+                      <p className="text-xs text-zinc-300 leading-relaxed">{previewSeo.description}</p>
+                      <p className="text-[10px] text-zinc-400">
+                        <strong className="text-zinc-300">ALT da Capa:</strong> {previewSeo.imageAlt}
+                      </p>
+                      <p className="text-[10px] text-zinc-400">
+                        <strong className="text-zinc-300">Palavras-chave:</strong> {previewSeo.keywords.join(', ')}
+                      </p>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="flex gap-4 pt-4">

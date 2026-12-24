@@ -2,6 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, Printer } from 'lucide-react';
 import { SupportContactCard } from '../components/SupportContactPanel';
+import { SeoHead } from '../components/SeoHead';
+import {
+  buildBreadcrumbSchema,
+  buildOrganizationSchema,
+  buildWebPageSchema,
+  buildWebSiteSchema,
+} from '../lib/seo';
 
 const TOC_ITEMS = [
   { id: 'resumo', num: '00', label: 'Resumo Rápido' },
@@ -21,12 +28,7 @@ export const SubSurfPrivacyPolicyPage: React.FC = () => {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    const previousTitle = document.title;
-    document.title = 'Política de Privacidade – Sub Surf – Cobra Games Jr';
     window.scrollTo(0, 0);
-    return () => {
-      document.title = previousTitle;
-    };
   }, []);
 
   const handleCopyLink = async () => {
@@ -40,8 +42,37 @@ export const SubSurfPrivacyPolicyPage: React.FC = () => {
     }
   };
 
+  const seoTitle = 'Política de Privacidade – Sub Surf | Cobra Games Jr';
+  const seoDescription =
+    'Política de Privacidade oficial do aplicativo Android Sub Surf – Cobra Games Jr (com.cobragamesjr.subsurf), em conformidade com a LGPD, GDPR e Google Play.';
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-700 font-sans antialiased flex flex-col">
+      <SeoHead
+        title={seoTitle}
+        description={seoDescription}
+        canonicalPath="/politica-privacidade-sub-surf"
+        jsonLd={{
+          '@context': 'https://schema.org',
+          '@graph': [
+            buildOrganizationSchema(),
+            buildWebSiteSchema(),
+            buildWebPageSchema({
+              path: '/politica-privacidade-sub-surf',
+              name: seoTitle,
+              description: seoDescription,
+            }),
+            buildBreadcrumbSchema([
+              { name: 'Início', path: '/' },
+              { name: 'Central Jurídica', path: '/central-juridica' },
+              {
+                name: 'Política de Privacidade – Sub Surf',
+                path: '/politica-privacidade-sub-surf',
+              },
+            ]),
+          ],
+        }}
+      />
       {/* Top Bar - Clean 3-zone contract */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 print:hidden">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">

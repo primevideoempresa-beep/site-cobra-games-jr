@@ -19,6 +19,14 @@ import {
   SupportContactCard,
   SupportMailtoButton,
 } from '../components/SupportContactPanel';
+import { SeoHead } from '../components/SeoHead';
+import {
+  buildBreadcrumbSchema,
+  buildFaqSchema,
+  buildOrganizationSchema,
+  buildWebPageSchema,
+  buildWebSiteSchema,
+} from '../lib/seo';
 
 const TOPIC_ICON_MAP: Record<string, React.ReactNode> = {
   'acesso-site': <Globe className="w-5 h-5 text-cyan-300" />,
@@ -32,16 +40,49 @@ const TOPIC_ICON_MAP: Record<string, React.ReactNode> = {
 
 export const HelpPage: React.FC = () => {
   useEffect(() => {
-    const previousTitle = document.title;
-    document.title = 'Ajuda e Suporte | COBRA GAMES JR';
     window.scrollTo(0, 0);
-    return () => {
-      document.title = previousTitle;
-    };
   }, []);
+
+  const seoTitle = 'Central de Ajuda e Perguntas Frequentes | Cobra Games Jr';
+  const seoDescription =
+    'Encontre respostas sobre como jogar jogos online grátis no navegador, downloads no Android, problemas técnicos e atendimento oficial no Cobra Games Jr.';
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-200 font-sans flex flex-col">
+      <SeoHead
+        title={seoTitle}
+        description={seoDescription}
+        canonicalPath="/ajuda"
+        keywords={[
+          'ajuda cobra games jr',
+          'suporte jogos online grátis',
+          'como jogar no navegador',
+          'Cobra Games Jr',
+        ]}
+        jsonLd={{
+          '@context': 'https://schema.org',
+          '@graph': [
+            buildOrganizationSchema(),
+            buildWebSiteSchema(),
+            buildWebPageSchema({
+              path: '/ajuda',
+              name: seoTitle,
+              description: seoDescription,
+              type: 'WebPage',
+            }),
+            buildBreadcrumbSchema([
+              { name: 'Início', path: '/' },
+              { name: 'Ajuda e Suporte', path: '/ajuda' },
+            ]),
+            buildFaqSchema(
+              SUPPORT_TOPICS.map((topic) => ({
+                question: topic.title,
+                answer: topic.helpAnswer,
+              }))
+            ),
+          ],
+        }}
+      />
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 bg-blue-900/95 backdrop-blur-md border-b border-blue-800/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">

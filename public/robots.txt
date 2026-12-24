@@ -1,17 +1,52 @@
+# Cobra Games Jr — Robots.txt
+# Compatível com Googlebot, Bingbot e crawlers de redes sociais
+
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /api/
+
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /api/
+
+User-agent: Bingbot
+Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /api/
 
 User-agent: WhatsApp
 Allow: /
+Disallow: /admin
+Disallow: /api/
 
 User-agent: facebookexternalhit
 Allow: /
+Disallow: /admin
+Disallow: /api/
 
 User-agent: Facebot
 Allow: /
+Disallow: /admin
+Disallow: /api/
 
 User-agent: TelegramBot
 Allow: /
+Disallow: /admin
+Disallow: /api/
 
 User-agent: Twitterbot
 Allow: /
+Disallow: /admin
+Disallow: /api/
+
+User-agent: Discordbot
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+Sitemap: https://cobra-games-jr.vercel.app/sitemap.xml

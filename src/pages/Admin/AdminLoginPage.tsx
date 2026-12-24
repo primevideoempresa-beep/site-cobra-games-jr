@@ -17,6 +17,7 @@ import {
   Lock
 } from 'lucide-react';
 import { maskEmail } from '../../lib/security';
+import { SeoHead } from '../../components/SeoHead';
 
 export const AdminLoginPage = () => {
   const { 
@@ -179,6 +180,11 @@ export const AdminLoginPage = () => {
   // Full page loading state ONLY during initial session restoration
   if (loading && !isSigningIn && !is2FAPending) return (
     <div className="min-h-screen bg-black flex items-center justify-center p-6">
+      <SeoHead
+        title="Acesso Restrito | Cobra Games Jr"
+        description="Área administrativa privada."
+        robots="noindex, nofollow, noarchive"
+      />
       <div className="flex flex-col items-center gap-6">
         <div className="relative">
           <div className="w-20 h-20 border-4 border-orange-500/20 rounded-full" />
@@ -204,6 +210,11 @@ export const AdminLoginPage = () => {
 
   return (
     <div className="min-h-screen bg-black flex items-center justify-center p-4 sm:p-6">
+      <SeoHead
+        title="Acesso Restrito | Cobra Games Jr"
+        description="Área administrativa privada."
+        robots="noindex, nofollow, noarchive"
+      />
       <div className="max-w-md w-full">
         
         {/* Header Icon & Title */}

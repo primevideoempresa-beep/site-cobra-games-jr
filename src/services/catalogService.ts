@@ -19,6 +19,7 @@ import {
   isSameOriginStaticFallbackLikely,
 } from '../lib/publisherApi';
 import { otherGames, type GameDisplayMode } from '../data';
+import { getGameSlug, slugifyText } from '../lib/seo';
 import { CatalogCache, type CatalogSyncEvent } from './catalogCache';
 
 export const GAMES_CATALOG_CACHE_KEY = 'games_catalog_v1';
@@ -700,6 +701,68 @@ export const CatalogService = {
     } finally {
       inFlightSingleGameRequests.delete(gameId);
     }
+  },
+
+  /**
+   * Resolves a game by its Firestore document ID or by its friendly SEO slug (/jogo/:slug).
+   * Checks getGameById first, then searches the cached catalog and static fallback list.
+   */
+  async getGameByIdOrSlug(identifier: string): Promise<SingleGameLoadResult> {
+    const cleanId = String(identifier || '').trim();
+    if (!cleanId) {
+      return {
+        game: null,
+        fromCache: false,
+        stale: false,
+        quotaExceeded: false,
+        offline: isNavigatorOffline(),
+        errorMessage: 'Jogo inválido.',
+      };
+    }
+
+    const directResult = await this.getGameById(cleanId);
+    if (directResult.game || directResult.errorMessage) {
+      return directResult;
+    }
+
+    const normalizedTarget = slugifyText(cleanId);
+    if (!normalizedTarget) {
+      return directResult;
+    }
+
+    const catalogRes = await this.getGamesCatalog();
+    const matchedFromCatalog = catalogRes.items.find(
+      (g) =>
+        slugifyText(g.id) === normalizedTarget || getGameSlug(g) === normalizedTarget
+    );
+    if (matchedFromCatalog) {
+      return {
+        game: matchedFromCatalog,
+        fromCache: catalogRes.fromCache,
+        stale: catalogRes.stale,
+        quotaExceeded: catalogRes.quotaExceeded,
+        offline: catalogRes.offline,
+        errorMessage: null,
+      };
+    }
+
+    const matchedStatic = otherGames.find(
+      (g) =>
+        slugifyText(g.id) === normalizedTarget ||
+        slugifyText(g.title) === normalizedTarget
+    );
+    if (matchedStatic) {
+      return {
+        game: normalizePublicGame(matchedStatic.id, matchedStatic),
+        fromCache: false,
+        stale: false,
+        quotaExceeded: false,
+        offline: isNavigatorOffline(),
+        errorMessage: null,
+      };
+    }
+
+    return directResult;
   },
 
   /**

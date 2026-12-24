@@ -347,8 +347,12 @@ export const BannerCarousel: React.FC<BannerCarouselProps> = ({ onNavigateToCate
                   {/* High Quality Banner Image */}
                   <img
                     src={banner.imageUrl}
-                    alt={banner.title}
+                    alt={`${banner.title}${banner.highlight ? ` — ${banner.highlight}` : ''} | Cobra Games Jr`}
+                    width={1774}
+                    height={296}
                     loading={index === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
+                    fetchPriority={index === 0 ? 'high' : 'auto'}
                     draggable={false}
                     className="w-full h-full object-cover sm:object-contain object-center transform transition-transform duration-700 ease-out group-hover/slide:scale-[1.01]"
                   />

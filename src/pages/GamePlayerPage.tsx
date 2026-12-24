@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -12,16 +12,28 @@ import {
   Monitor,
   Check,
   ChevronDown,
+  ChevronRight,
+  Play,
 } from 'lucide-react';
 import { resolveGameIframeUrl, isGameUrlPendingPublisher } from '../lib/publisherApi';
 import { AnalyticsService } from '../services/analytics';
-import { CatalogService } from '../services/catalogService';
+import { CatalogService, type PublicGameItem } from '../services/catalogService';
 import { type GameDisplayMode } from '../data';
 import {
   GameStageViewport,
   GAME_DISPLAY_PRESETS,
   type GameViewportHint,
 } from '../components/GameStageViewport';
+import { SeoHead } from '../components/SeoHead';
+import { GameShareButtons } from '../components/GameShareButtons';
+import { NotFoundPage } from './NotFoundPage';
+import {
+  buildGameSeo,
+  getCategorySlug,
+  getGameCanonicalPath,
+  getGameImageAlt,
+  getGamePlatforms,
+} from '../lib/seo';
 import { toast } from 'sonner';
 
 const VALID_DISPLAY_MODES = new Set<GameDisplayMode>(
@@ -57,7 +69,9 @@ function saveStoredDisplayMode(gameId: string | undefined, mode: GameDisplayMode
 export const GamePlayerPage: React.FC = () => {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
-  const [game, setGame] = useState<any | null>(null);
+  const [game, setGame] = useState<PublicGameItem | null>(null);
+  const [relatedGames, setRelatedGames] = useState<PublicGameItem[]>([]);
+  const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [iframeKey, setIframeKey] = useState(0);
@@ -68,6 +82,9 @@ export const GamePlayerPage: React.FC = () => {
   const [displayMode, setDisplayMode] = useState<GameDisplayMode>('auto');
   const [isDisplayMenuOpen, setIsDisplayMenuOpen] = useState(false);
   const [viewportHint, setViewportHint] = useState<GameViewportHint | null>(null);
+
+  const resolvedGameId = game?.id || gameId;
+  const gameSeo = useMemo(() => (game ? buildGameSeo(game) : null), [game]);
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const stageWrapperRef = useRef<HTMLDivElement>(null);
@@ -243,13 +260,18 @@ export const GamePlayerPage: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     const fetchGame = async () => {
-      if (!gameId) return;
+      if (!gameId) {
+        setNotFound(true);
+        setLoading(false);
+        return;
+      }
 
       if (loadTimeoutRef.current) {
         clearTimeout(loadTimeoutRef.current);
         loadTimeoutRef.current = null;
       }
       setLoading(true);
+      setNotFound(false);
       setIsFullscreen(false);
       setLoadError(null);
       setFetchError(null);
@@ -258,9 +280,9 @@ export const GamePlayerPage: React.FC = () => {
       setViewportHint(null);
       setIsDisplayMenuOpen(false);
 
-      const applyGameData = (resolvedGame: any) => {
+      const applyGameData = (resolvedGame: PublicGameItem) => {
         setGame(resolvedGame);
-        const storedMode = getStoredDisplayMode(gameId);
+        const storedMode = getStoredDisplayMode(resolvedGame.id || gameId);
         const catalogMode =
           resolvedGame?.displayMode && VALID_DISPLAY_MODES.has(resolvedGame.displayMode)
             ? (resolvedGame.displayMode as GameDisplayMode)
@@ -269,15 +291,33 @@ export const GamePlayerPage: React.FC = () => {
       };
 
       try {
-        const result = await CatalogService.getGameById(gameId);
+        const result = await CatalogService.getGameByIdOrSlug(gameId);
         if (cancelled) return;
         if (result.game) {
           applyGameData(result.game);
-          AnalyticsService.trackGameOpen(gameId);
+          AnalyticsService.trackGameOpen(result.game.id || gameId);
+
+          // Load related games from catalog cache (0 extra Firestore reads when cached)
+          CatalogService.getGamesCatalog()
+            .then((catalogRes) => {
+              if (cancelled) return;
+              const others = catalogRes.items.filter((item) => item.id !== result.game!.id);
+              const targetCategory = getCategorySlug(result.game!.category || '');
+              others.sort((a, b) => {
+                const aSame = getCategorySlug(a.category || '') === targetCategory ? 1 : 0;
+                const bSame = getCategorySlug(b.category || '') === targetCategory ? 1 : 0;
+                return bSame - aSame;
+              });
+              setRelatedGames(others.slice(0, 6));
+            })
+            .catch(() => {
+              // Non-critical related games lookup
+            });
         } else if (result.errorMessage) {
           setFetchError(result.errorMessage);
         } else {
-          navigate('/');
+          setGame(null);
+          setNotFound(true);
         }
       } catch (err) {
         if (cancelled) return;
@@ -294,7 +334,7 @@ export const GamePlayerPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [gameId, navigate]);
+  }, [gameId]);
 
   if (loading) {
     return (
@@ -341,7 +381,9 @@ export const GamePlayerPage: React.FC = () => {
     );
   }
 
-  if (!game) return null;
+  if (notFound || !game) {
+    return <NotFoundPage />;
+  }
 
   const handleRestart = () => {
     if (loadTimeoutRef.current) {
@@ -357,7 +399,7 @@ export const GamePlayerPage: React.FC = () => {
 
   const handleChangeDisplayMode = (mode: GameDisplayMode) => {
     setDisplayMode(mode);
-    saveStoredDisplayMode(gameId, mode);
+    saveStoredDisplayMode(resolvedGameId, mode);
     setIsDisplayMenuOpen(false);
   };
 
@@ -466,8 +508,13 @@ export const GamePlayerPage: React.FC = () => {
     </div>
   );
 
+  const categorySlug = getCategorySlug(game.category || 'geral');
+  const gamePlatforms = getGamePlatforms(game);
+
   return (
     <div className="min-h-dvh bg-slate-950 text-white flex flex-col overflow-x-hidden overflow-y-auto">
+      {gameSeo && <SeoHead {...gameSeo} />}
+
       {/* Platform Toolbar */}
       <header className="h-14 sm:h-16 bg-slate-900/80 backdrop-blur-xl border-b border-white/5 px-3 sm:px-5 flex items-center justify-between gap-2 z-30 shrink-0 sticky top-0">
         <div className="flex items-center gap-2 sm:gap-4 min-w-0">
@@ -483,7 +530,14 @@ export const GamePlayerPage: React.FC = () => {
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-blue-600 flex items-center justify-center overflow-hidden shrink-0 shadow-lg shadow-blue-600/20">
               {game.image ? (
-                <img src={game.image} alt="" className="w-full h-full object-cover" />
+                <img
+                  src={game.image}
+                  alt={getGameImageAlt(game)}
+                  width={40}
+                  height={40}
+                  decoding="async"
+                  className="w-full h-full object-cover"
+                />
               ) : (
                 <Gamepad2 className="w-5 h-5 sm:w-6 sm:h-6" />
               )}
@@ -665,52 +719,185 @@ export const GamePlayerPage: React.FC = () => {
 
         {!isFullscreen && (
           <div className="bg-slate-900/30 border-t border-white/5 p-6 sm:p-8 shrink-0">
-            <div className="max-w-4xl mx-auto flex flex-col md:flex-row justify-between gap-8">
-              <div className="space-y-4 max-w-xl">
-                <h2 className="text-2xl font-black">{game.title}</h2>
-                <p className="text-slate-400 text-sm leading-relaxed">
-                  {game.description || game.stats || 'Um jogo incrível da Cobra Games Jr.'}
-                </p>
-                <div className="flex flex-wrap gap-4">
-                  <div className="bg-white/5 px-4 py-2 rounded-xl border border-white/5">
-                    <p className="text-[10px] text-slate-500 uppercase font-bold">Categoria</p>
-                    <p className="text-xs font-bold">{game.category}</p>
-                  </div>
-                  <div className="bg-white/5 px-4 py-2 rounded-xl border border-white/5">
-                    <p className="text-[10px] text-slate-500 uppercase font-bold">Plataforma</p>
-                    <p className="text-xs font-bold">Web / Mobile</p>
-                  </div>
-                </div>
-              </div>
-              {(game.playStoreUrl || game.appStoreUrl) && (
-                <div className="bg-blue-600/10 border border-blue-500/20 p-6 rounded-3xl flex flex-col justify-center items-center gap-4 h-fit">
-                  <p className="text-xs font-bold text-blue-400 uppercase tracking-widest text-center">
-                    Melhor experiência no celular
+            <div className="max-w-5xl mx-auto space-y-8">
+              {/* Semantic Breadcrumb */}
+              <nav aria-label="Breadcrumb">
+                <ol className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+                  <li>
+                    <Link to="/" className="hover:text-white transition-colors">
+                      Início
+                    </Link>
+                  </li>
+                  <li className="inline-flex items-center gap-1.5">
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-600" />
+                    <Link to="/categorias" className="hover:text-white transition-colors">
+                      Categorias
+                    </Link>
+                  </li>
+                  <li className="inline-flex items-center gap-1.5">
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-600" />
+                    <Link
+                      to={`/categoria/${categorySlug}`}
+                      className="hover:text-white transition-colors"
+                    >
+                      {game.category}
+                    </Link>
+                  </li>
+                  <li className="inline-flex items-center gap-1.5">
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-600" />
+                    <span className="text-slate-200 font-semibold" aria-current="page">
+                      {game.title}
+                    </span>
+                  </li>
+                </ol>
+              </nav>
+
+              <div className="flex flex-col md:flex-row justify-between gap-8">
+                <div className="space-y-4 max-w-xl">
+                  <h2 className="text-2xl font-black">{game.title}</h2>
+                  <p className="text-slate-300 text-sm leading-relaxed">
+                    {game.description ||
+                      game.stats ||
+                      `Jogue ${game.title} grátis na categoria ${game.category} no Cobra Games Jr, direto no navegador ou no celular.`}
                   </p>
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    {game.playStoreUrl && (
-                      <a
-                        href={game.playStoreUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="bg-white text-blue-900 px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 active:scale-95 transition-all"
-                      >
-                        <Download className="w-4 h-4" /> Google Play
-                      </a>
-                    )}
-                    {game.appStoreUrl && (
-                      <a
-                        href={game.appStoreUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="bg-white/10 hover:bg-white/20 text-white border border-white/10 px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 active:scale-95 transition-all"
-                      >
-                        <Download className="w-4 h-4" /> App Store
-                      </a>
+                  <div className="flex flex-wrap gap-3">
+                    <Link
+                      to={`/categoria/${categorySlug}`}
+                      className="bg-white/5 hover:bg-white/10 px-4 py-2 rounded-xl border border-white/5 transition-colors"
+                    >
+                      <p className="text-[10px] text-slate-500 uppercase font-bold">Categoria</p>
+                      <p className="text-xs font-bold text-cyan-300">{game.category}</p>
+                    </Link>
+                    <div className="bg-white/5 px-4 py-2 rounded-xl border border-white/5">
+                      <p className="text-[10px] text-slate-500 uppercase font-bold">Plataformas</p>
+                      <p className="text-xs font-bold">{gamePlatforms.join(' • ')}</p>
+                    </div>
+                    {game.version && (
+                      <div className="bg-white/5 px-4 py-2 rounded-xl border border-white/5">
+                        <p className="text-[10px] text-slate-500 uppercase font-bold">Versão</p>
+                        <p className="text-xs font-bold">v{game.version}</p>
+                      </div>
                     )}
                   </div>
+
+                  {/* Share controls for this game */}
+                  <div className="pt-2 max-w-sm">
+                    <GameShareButtons game={game} />
+                  </div>
                 </div>
+
+                {(game.playStoreUrl || game.appStoreUrl) && (
+                  <div className="bg-blue-600/10 border border-blue-500/20 p-6 rounded-3xl flex flex-col justify-center items-center gap-4 h-fit">
+                    <p className="text-xs font-bold text-blue-400 uppercase tracking-widest text-center">
+                      Melhor experiência no celular
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {game.playStoreUrl && (
+                        <a
+                          href={game.playStoreUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="bg-white text-blue-900 px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 active:scale-95 transition-all"
+                        >
+                          <Download className="w-4 h-4" /> Google Play
+                        </a>
+                      )}
+                      {game.appStoreUrl && (
+                        <a
+                          href={game.appStoreUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="bg-white/10 hover:bg-white/20 text-white border border-white/10 px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 active:scale-95 transition-all"
+                        >
+                          <Download className="w-4 h-4" /> App Store
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Related Games (Internal Linking for SEO & Discovery) */}
+              {relatedGames.length > 0 && (
+                <section
+                  aria-labelledby="jogos-relacionados-heading"
+                  className="pt-6 border-t border-white/5 space-y-4"
+                >
+                  <div className="flex items-center justify-between gap-3">
+                    <h3
+                      id="jogos-relacionados-heading"
+                      className="text-lg font-black text-white"
+                    >
+                      Jogos Relacionados
+                    </h3>
+                    <Link
+                      to={`/categoria/${categorySlug}`}
+                      className="text-xs font-bold text-cyan-400 hover:text-white transition-colors"
+                    >
+                      Mais jogos de {game.category} →
+                    </Link>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {relatedGames.map((relGame) => (
+                      <Link
+                        key={relGame.id}
+                        to={getGameCanonicalPath(relGame)}
+                        className="group bg-slate-900/80 hover:bg-slate-900 border border-white/5 hover:border-blue-500/40 rounded-2xl p-4 flex items-center gap-3.5 transition-all"
+                      >
+                        <div className="w-12 h-12 rounded-xl bg-slate-800 overflow-hidden shrink-0 flex items-center justify-center">
+                          {relGame.image ? (
+                            <img
+                              src={relGame.image}
+                              alt={getGameImageAlt(relGame)}
+                              width={48}
+                              height={48}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Gamepad2 className="w-5 h-5 text-blue-400" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold text-white group-hover:text-cyan-300 truncate transition-colors">
+                            {relGame.title}
+                          </p>
+                          <p className="text-[11px] text-slate-400 truncate">
+                            {relGame.category}
+                          </p>
+                        </div>
+                        <Play className="w-4 h-4 text-blue-400 shrink-0 opacity-70 group-hover:opacity-100" />
+                      </Link>
+                    ))}
+                  </div>
+                </section>
               )}
+
+              {/* Contextual Internal Links */}
+              <div className="pt-4 border-t border-white/5 flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                <span className="font-semibold text-slate-500">Explorar:</span>
+                <Link to="/lancamentos" className="hover:text-cyan-300 transition-colors">
+                  Lançamentos
+                </Link>
+                <span>•</span>
+                <Link to="/populares" className="hover:text-cyan-300 transition-colors">
+                  Mais Populares
+                </Link>
+                <span>•</span>
+                <Link to="/recomendados" className="hover:text-cyan-300 transition-colors">
+                  Recomendados
+                </Link>
+                <span>•</span>
+                <Link to="/categorias" className="hover:text-cyan-300 transition-colors">
+                  Categorias
+                </Link>
+                <span>•</span>
+                <Link to="/guias" className="hover:text-cyan-300 transition-colors">
+                  Guias e Dicas
+                </Link>
+              </div>
             </div>
           </div>
         )}

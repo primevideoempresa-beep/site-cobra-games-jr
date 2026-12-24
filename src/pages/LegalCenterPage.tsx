@@ -31,6 +31,13 @@ import {
 import { CONSENT_UPDATED_EVENT, LegalService } from '../services/legalService';
 import { SUPPORT_CONFIG } from '../lib/supportConfig';
 import { SupportContactCard } from '../components/SupportContactPanel';
+import { SeoHead } from '../components/SeoHead';
+import {
+  buildBreadcrumbSchema,
+  buildOrganizationSchema,
+  buildWebPageSchema,
+  buildWebSiteSchema,
+} from '../lib/seo';
 
 const REQUEST_TYPE_OPTIONS: { value: PrivacyRequestType; label: string }[] = [
   { value: 'confirmacao_acesso', label: 'Confirmação e acesso aos dados (Art. 18, I e II)' },
@@ -78,7 +85,6 @@ export function LegalCenterPage() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    document.title = 'Central Jurídica e Privacidade | COBRA GAMES JR';
 
     let mounted = true;
     LegalService.getAllDocuments().then((docs) => {
@@ -213,8 +219,34 @@ export function LegalCenterPage() {
     }
   };
 
+  const seoTitle = 'Central Jurídica, LGPD e Privacidade | Cobra Games Jr';
+  const seoDescription =
+    'Consulte a Política de Privacidade, Termos de Uso, Política de Cookies, Regras dos Jogos e o canal LGPD do portal Cobra Games Jr.';
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
+      <SeoHead
+        title={seoTitle}
+        description={seoDescription}
+        canonicalPath="/central-juridica"
+        jsonLd={{
+          '@context': 'https://schema.org',
+          '@graph': [
+            buildOrganizationSchema(),
+            buildWebSiteSchema(),
+            buildWebPageSchema({
+              path: '/central-juridica',
+              name: seoTitle,
+              description: seoDescription,
+              type: 'CollectionPage',
+            }),
+            buildBreadcrumbSchema([
+              { name: 'Início', path: '/' },
+              { name: 'Central Jurídica', path: '/central-juridica' },
+            ]),
+          ],
+        }}
+      />
       {/* Topbar — 3-Zone Institutional Header */}
       <header className="sticky top-0 z-40 bg-blue-900 text-white border-b border-blue-800">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
@@ -648,7 +680,7 @@ export function LegalCenterPage() {
                   onChange={(e) => setScope(e.target.value as PrivacyRequestScope)}
                   className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 >
-                  <option value="portal_web">Portal Web (cobragamesjr.com.br)</option>
+                  <option value="portal_web">Portal Web (cobra-games-jr.vercel.app)</option>
                   <option value="sub_surf_app">Aplicativo Android Sub Surf</option>
                   <option value="ambos">Portal Web e Aplicativo Sub Surf</option>
                 </select>

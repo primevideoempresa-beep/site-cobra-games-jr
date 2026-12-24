@@ -19,6 +19,13 @@ import {
   CopyableSupportEmail,
   SupportMailtoButton,
 } from '../components/SupportContactPanel';
+import { SeoHead } from '../components/SeoHead';
+import {
+  buildBreadcrumbSchema,
+  buildOrganizationSchema,
+  buildWebPageSchema,
+  buildWebSiteSchema,
+} from '../lib/seo';
 
 export const ContactPage: React.FC = () => {
   const [formData, setFormData] = useState({ name: '', email: '', message: '' });
@@ -30,11 +37,8 @@ export const ContactPage: React.FC = () => {
   const submitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const previousTitle = document.title;
-    document.title = 'Contato e Suporte | COBRA GAMES JR';
     window.scrollTo(0, 0);
     return () => {
-      document.title = previousTitle;
       if (submitTimerRef.current) clearTimeout(submitTimerRef.current);
     };
   }, []);
@@ -104,8 +108,35 @@ export const ContactPage: React.FC = () => {
     }
   };
 
+  const seoTitle = 'Contato e Suporte Oficial | Cobra Games Jr';
+  const seoDescription =
+    'Fale com o suporte oficial do Cobra Games Jr para tirar dúvidas sobre jogos online grátis, reportar problemas técnicos, sugerir jogos ou enviar denúncias.';
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-200 font-sans flex flex-col">
+      <SeoHead
+        title={seoTitle}
+        description={seoDescription}
+        canonicalPath="/contato"
+        keywords={['contato cobra games jr', 'suporte jogos online', 'Cobra Games Jr']}
+        jsonLd={{
+          '@context': 'https://schema.org',
+          '@graph': [
+            buildOrganizationSchema(),
+            buildWebSiteSchema(),
+            buildWebPageSchema({
+              path: '/contato',
+              name: seoTitle,
+              description: seoDescription,
+              type: 'ContactPage',
+            }),
+            buildBreadcrumbSchema([
+              { name: 'Início', path: '/' },
+              { name: 'Contato e Suporte', path: '/contato' },
+            ]),
+          ],
+        }}
+      />
       {/* Top Navbar matching Cobra Games Jr dark blue identity */}
       <header className="sticky top-0 z-40 bg-blue-900/95 backdrop-blur-md border-b border-blue-800/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">

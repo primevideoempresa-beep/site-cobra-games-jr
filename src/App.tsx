@@ -3,20 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { Menu, X, Download, MapPin, Mail, Gamepad2, Apple, PlaySquare, Play, ShieldCheck, Wrench, AlertTriangle } from 'lucide-react';
-import { Routes, Route, useNavigate, useLocation, Link, Navigate } from 'react-router-dom';
+import { Routes, Route, useLocation, Link, Navigate } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { AnalyticsService } from './services/analytics';
-import { AdminPage } from './pages/Admin/AdminPage';
-import { AdminLoginPage } from './pages/Admin/AdminLoginPage';
-import { GamePlayerPage } from './pages/GamePlayerPage';
-import { SubSurfPrivacyPolicyPage } from './pages/SubSurfPrivacyPolicyPage';
-import { SubSurfDeleteAccountPage } from './pages/SubSurfDeleteAccountPage';
-import { LegalCenterPage } from './pages/LegalCenterPage';
-import { LegalDocumentPage } from './pages/LegalDocumentPage';
-import { ContactPage } from './pages/ContactPage';
-import { HelpPage } from './pages/HelpPage';
 import { BannerCarousel } from './components/BannerCarousel';
 import { ToastNotification } from './components/ToastNotification';
 import { CookiePolicyModal } from './components/CookiePolicyModal';
@@ -29,11 +20,61 @@ import { db } from './lib/firebase';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GameShareButtons } from './components/GameShareButtons';
 import { SiteDescriptionSection } from './components/SiteDescriptionSection';
+import { SeoHead } from './components/SeoHead';
+import {
+  buildItemListSchema,
+  buildOrganizationSchema,
+  buildWebPageSchema,
+  buildWebSiteSchema,
+  getGameCanonicalPath,
+  getGameImageAlt,
+} from './lib/seo';
 import { CatalogService, type PublicGameItem } from './services/catalogService';
 import { LegalService } from './services/legalService';
 import { CURRENT_LEGAL_BUNDLE_VERSION } from './data/legalDocuments';
 import { SUPPORT_CONFIG, SUPPORT_TOPICS } from './lib/supportConfig';
 import { CopyableSupportEmail, SupportMailtoButton } from './components/SupportContactPanel';
+
+// Route-level code splitting for faster homepage LCP / Core Web Vitals
+const AdminPage = lazy(() =>
+  import('./pages/Admin/AdminPage').then((m) => ({ default: m.AdminPage }))
+);
+const AdminLoginPage = lazy(() =>
+  import('./pages/Admin/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage }))
+);
+const GamePlayerPage = lazy(() =>
+  import('./pages/GamePlayerPage').then((m) => ({ default: m.GamePlayerPage }))
+);
+const SubSurfPrivacyPolicyPage = lazy(() =>
+  import('./pages/SubSurfPrivacyPolicyPage').then((m) => ({ default: m.SubSurfPrivacyPolicyPage }))
+);
+const SubSurfDeleteAccountPage = lazy(() =>
+  import('./pages/SubSurfDeleteAccountPage').then((m) => ({ default: m.SubSurfDeleteAccountPage }))
+);
+const LegalCenterPage = lazy(() =>
+  import('./pages/LegalCenterPage').then((m) => ({ default: m.LegalCenterPage }))
+);
+const LegalDocumentPage = lazy(() =>
+  import('./pages/LegalDocumentPage').then((m) => ({ default: m.LegalDocumentPage }))
+);
+const ContactPage = lazy(() =>
+  import('./pages/ContactPage').then((m) => ({ default: m.ContactPage }))
+);
+const HelpPage = lazy(() =>
+  import('./pages/HelpPage').then((m) => ({ default: m.HelpPage }))
+);
+const CatalogCollectionPage = lazy(() =>
+  import('./pages/CatalogCollectionPage').then((m) => ({ default: m.CatalogCollectionPage }))
+);
+const GuidesPage = lazy(() =>
+  import('./pages/GuidesPage').then((m) => ({ default: m.GuidesPage }))
+);
+const GuideDetailPage = lazy(() =>
+  import('./pages/GuideDetailPage').then((m) => ({ default: m.GuideDetailPage }))
+);
+const NotFoundPage = lazy(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+);
 
 // Global error listener to capture non-React fatal errors with sensitive data sanitization
 if (typeof window !== 'undefined') {
@@ -249,13 +290,14 @@ const HeroAndStats = ({ onNavigateToCategory }: { onNavigateToCategory?: (catego
 interface OtherGamesProps {
   activeCategory?: string;
   setActiveCategory?: (category: string) => void;
+  onGamesLoaded?: (items: PublicGameItem[]) => void;
 }
 
 const OtherGames: React.FC<OtherGamesProps> = ({ 
   activeCategory: propActiveCategory, 
   setActiveCategory: propSetActiveCategory,
+  onGamesLoaded,
 }) => {
-  const navigate = useNavigate();
   const [games, setGames] = useState<PublicGameItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -274,12 +316,16 @@ const OtherGames: React.FC<OtherGamesProps> = ({
   const [internalCategory, setInternalCategory] = useState('Todos');
   const activeCategory = propActiveCategory ?? internalCategory;
   const setActiveCategory = propSetActiveCategory ?? setInternalCategory;
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('q') || '';
+  });
 
   const loadCatalog = React.useCallback(async (forceRefresh = false) => {
     try {
       const result = await CatalogService.getGamesCatalog({ forceRefresh });
       setGames(result.items);
+      onGamesLoaded?.(result.items);
       setHasMore(result.hasMore);
       setCatalogStatus({
         stale: result.stale,
@@ -351,12 +397,6 @@ const OtherGames: React.FC<OtherGamesProps> = ({
     const matchesSearch = titleStr.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesCategory && matchesSearch;
   });
-
-  const handlePlayGame = (game: any) => {
-    if (game?.id) {
-      navigate(`/game/${game.id}`);
-    }
-  };
 
   const getStoreUrl = (game: any, store: 'play' | 'apple') => {
     const titleStr = String(game?.title || 'game');
@@ -479,9 +519,21 @@ const OtherGames: React.FC<OtherGamesProps> = ({
                   className="group p-4 sm:p-5 rounded-2xl border border-slate-100 hover:border-blue-100 hover:shadow-lg hover:shadow-blue-50/50 transition-all duration-300 bg-white flex flex-col gap-4"
                 >
                   <div className="flex items-start gap-3.5 sm:gap-4">
-                    <div className="relative w-12 h-12 sm:w-14 sm:h-14 bg-slate-50 rounded-xl flex items-center justify-center shrink-0 text-slate-400 group-hover:bg-blue-50 group-hover:text-blue-600 transition-colors overflow-hidden">
+                    <Link
+                      to={getGameCanonicalPath(game)}
+                      className="relative w-12 h-12 sm:w-14 sm:h-14 bg-slate-50 rounded-xl flex items-center justify-center shrink-0 text-slate-400 group-hover:bg-blue-50 group-hover:text-blue-600 transition-colors overflow-hidden"
+                      aria-label={`Abrir ${game.title}`}
+                    >
                       {game.image ? (
-                        <img src={game.image} alt={game.title} className="w-full h-full object-cover" />
+                        <img
+                          src={game.image}
+                          alt={getGameImageAlt(game)}
+                          width={56}
+                          height={56}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
                         <Gamepad2 className="w-6 h-6 sm:w-7 sm:h-7" />
                       )}
@@ -490,10 +542,15 @@ const OtherGames: React.FC<OtherGamesProps> = ({
                           <Wrench className="w-5 h-5 animate-pulse" />
                         </div>
                       )}
-                    </div>
+                    </Link>
                     <div className="min-w-0 flex-1">
                       <h4 className="font-bold text-slate-900 text-sm sm:text-base mb-1 truncate flex items-center gap-1.5">
-                        <span className="truncate">{game.title}</span>
+                        <Link
+                          to={getGameCanonicalPath(game)}
+                          className="truncate hover:text-blue-600 transition-colors"
+                        >
+                          {game.title}
+                        </Link>
                       </h4>
                       <div className="text-xs sm:text-sm text-slate-500 font-medium mb-1 truncate">{game.stats}</div>
                       <div className="flex items-center gap-1.5 flex-wrap">
@@ -518,26 +575,24 @@ const OtherGames: React.FC<OtherGamesProps> = ({
 
                   <div className="flex flex-col gap-3 mt-auto">
                     {game.isUnderMaintenance ? (
-                      <button
+                      <Link
                         key="btn-maintenance"
-                        type="button"
-                        onClick={() => handlePlayGame(game)}
+                        to={getGameCanonicalPath(game)}
                         className="w-full bg-amber-500 hover:bg-amber-600 text-white rounded-xl py-2.5 font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] text-sm shadow-sm shadow-amber-500/20 cursor-pointer"
                         title="Jogo em manutenção. Clique para ver detalhes."
                       >
                         <Wrench className="w-4 h-4 shrink-0" />
                         <span>Em Manutenção</span>
-                      </button>
+                      </Link>
                     ) : (
-                      <button
+                      <Link
                         key="btn-play"
-                        type="button"
-                        onClick={() => handlePlayGame(game)}
+                        to={getGameCanonicalPath(game)}
                         className="w-full bg-blue-600 hover:bg-blue-500 text-white rounded-xl py-2.5 font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] text-sm shadow-sm cursor-pointer"
                       >
                         <Play className="w-4 h-4 fill-current shrink-0" />
                         <span>Jogar Agora</span>
-                      </button>
+                      </Link>
                     )}
                     <div className="flex items-center justify-center gap-4">
                       <a
@@ -821,9 +876,14 @@ const ContactAndFooter = ({
             </div>
             <div>
               <h4 className="text-white font-bold text-sm sm:text-base mb-3 sm:mb-4">Nossos jogos</h4>
-              <ul className="space-y-2 text-xs sm:text-sm text-slate-400">
+              <ul className="space-y-1.5 text-xs sm:text-sm text-slate-400">
+                <li><Link to="/lancamentos" className="hover:text-blue-400 transition-colors inline-block py-1">Lançamentos</Link></li>
+                <li><Link to="/novidades" className="hover:text-blue-400 transition-colors inline-block py-1">Novidades</Link></li>
+                <li><Link to="/categorias" className="hover:text-blue-400 transition-colors inline-block py-1">Categorias</Link></li>
+                <li><Link to="/populares" className="hover:text-blue-400 transition-colors inline-block py-1">Mais Populares</Link></li>
+                <li><Link to="/recomendados" className="hover:text-blue-400 transition-colors inline-block py-1">Recomendados</Link></li>
+                <li><Link to="/guias" className="hover:text-blue-400 transition-colors inline-block py-1">Guias e Dicas</Link></li>
                 <li><a href="https://play.google.com/store/apps/details?id=com.aistudio.cobrapromax.game&pcampaignid=web_share" target="_blank" rel="noopener noreferrer" className="hover:text-blue-400 transition-colors inline-block py-1">Google Play</a></li>
-                <li><a href="#jogos" className="hover:text-blue-400 transition-colors inline-block py-1">Catálogo Web</a></li>
               </ul>
             </div>
             <div>
@@ -857,7 +917,7 @@ const ContactAndFooter = ({
                 <li><a href="#sobre" className="hover:text-blue-400 transition-colors inline-block py-1">Sobre o site</a></li>
                 <li><a href="#informacoes-do-site" className="hover:text-blue-400 transition-colors inline-block py-1">Informações do site</a></li>
                 <li><Link to="/contato" className="hover:text-blue-400 transition-colors inline-block py-1">Contatos</Link></li>
-                <li><Link to="/admin/login" className="hover:text-orange-400 transition-colors opacity-60 hover:opacity-100 inline-block py-1">Painel do Proprietário</Link></li>
+                <li><Link to="/admin/login" rel="nofollow" className="hover:text-orange-400 transition-colors opacity-60 hover:opacity-100 inline-block py-1">Painel do Proprietário</Link></li>
               </ul>
             </div>
             <div>
@@ -982,58 +1042,79 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/game/:gameId" element={<GamePlayerPage />} />
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+            <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
+          </div>
+        }
+      >
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/game/:gameId" element={<GamePlayerPage />} />
+          <Route path="/jogo/:gameId" element={<GamePlayerPage />} />
 
-        {/* Páginas de Contato e Ajuda (Suporte Oficial) */}
-        <Route path="/contato" element={<ContactPage />} />
-        <Route path="/contatos" element={<ContactPage />} />
-        <Route path="/suporte" element={<ContactPage />} />
-        <Route path="/ajuda" element={<HelpPage />} />
-        <Route path="/central-de-ajuda" element={<HelpPage />} />
-        <Route path="/help" element={<HelpPage />} />
+          {/* Hubs de Conteúdo, Categorias e Guias (SEO e Descoberta Orgânica) */}
+          <Route path="/lancamentos" element={<CatalogCollectionPage mode="lancamentos" />} />
+          <Route path="/novidades" element={<CatalogCollectionPage mode="novidades" />} />
+          <Route path="/populares" element={<CatalogCollectionPage mode="populares" />} />
+          <Route path="/recomendados" element={<CatalogCollectionPage mode="recomendados" />} />
+          <Route path="/categorias" element={<CatalogCollectionPage mode="categorias" />} />
+          <Route path="/categoria/:slug" element={<CatalogCollectionPage mode="categoria" />} />
+          <Route path="/guias" element={<GuidesPage />} />
+          <Route path="/guias/:slug" element={<GuideDetailPage />} />
 
-        {/* Central Jurídica e Políticas da Plataforma */}
-        <Route path="/central-juridica" element={<LegalCenterPage />} />
-        <Route path="/juridico" element={<LegalCenterPage />} />
-        <Route path="/legal" element={<LegalCenterPage />} />
-        <Route path="/privacidade" element={<LegalCenterPage />} />
-        <Route path="/politica-de-privacidade" element={<LegalDocumentPage forcedSlug="politica-de-privacidade" />} />
-        <Route path="/politica-privacidade" element={<LegalDocumentPage forcedSlug="politica-de-privacidade" />} />
-        <Route path="/termos-de-uso" element={<LegalDocumentPage forcedSlug="termos-de-uso" />} />
-        <Route path="/termos-de-servico" element={<LegalDocumentPage forcedSlug="termos-de-uso" />} />
-        <Route path="/termos" element={<LegalDocumentPage forcedSlug="termos-de-uso" />} />
-        <Route path="/politica-de-cookies" element={<LegalDocumentPage forcedSlug="politica-de-cookies" />} />
-        <Route path="/politica-cookies" element={<LegalDocumentPage forcedSlug="politica-de-cookies" />} />
-        <Route path="/politica-de-protecao-de-dados" element={<LegalDocumentPage forcedSlug="politica-de-protecao-de-dados" />} />
-        <Route path="/protecao-de-dados" element={<LegalDocumentPage forcedSlug="politica-de-protecao-de-dados" />} />
-        <Route path="/politica-de-seguranca" element={<LegalDocumentPage forcedSlug="politica-de-seguranca" />} />
-        <Route path="/politica-de-compartilhamento-de-dados" element={<LegalDocumentPage forcedSlug="politica-de-compartilhamento-de-dados" />} />
-        <Route path="/politica-de-exclusao-de-dados" element={<LegalDocumentPage forcedSlug="politica-de-exclusao-de-dados" />} />
-        <Route path="/politica-de-exclusao-de-conta-e-dados" element={<LegalDocumentPage forcedSlug="politica-de-exclusao-de-dados" />} />
-        <Route path="/direitos-autorais" element={<LegalDocumentPage forcedSlug="direitos-autorais" />} />
-        <Route path="/propriedade-intelectual" element={<LegalDocumentPage forcedSlug="direitos-autorais" />} />
-        <Route path="/regras-dos-jogos" element={<LegalDocumentPage forcedSlug="regras-dos-jogos" />} />
-        <Route path="/regras-de-contas" element={<LegalDocumentPage forcedSlug="regras-de-contas" />} />
-        <Route path="/politica-de-anuncios" element={<LegalDocumentPage forcedSlug="politica-de-anuncios" />} />
-        <Route path="/juridico/:slug" element={<LegalDocumentPage />} />
+          {/* Páginas de Contato e Ajuda (Suporte Oficial) */}
+          <Route path="/contato" element={<ContactPage />} />
+          <Route path="/contatos" element={<ContactPage />} />
+          <Route path="/suporte" element={<ContactPage />} />
+          <Route path="/ajuda" element={<HelpPage />} />
+          <Route path="/central-de-ajuda" element={<HelpPage />} />
+          <Route path="/help" element={<HelpPage />} />
 
-        {/* Aplicativo Sub Surf (Google Play) */}
-        <Route path="/politica-privacidade-sub-surf" element={<SubSurfPrivacyPolicyPage />} />
-        <Route path="/sub-surf/politica-privacidade" element={<SubSurfPrivacyPolicyPage />} />
-        <Route path="/subsurf/politica-de-privacidade" element={<SubSurfPrivacyPolicyPage />} />
-        <Route path="/privacy-policy" element={<SubSurfPrivacyPolicyPage />} />
-        <Route path="/excluir-conta" element={<SubSurfDeleteAccountPage />} />
-        <Route path="/subsurf/excluir-conta" element={<SubSurfDeleteAccountPage />} />
-        <Route path="/sub-surf/excluir-conta" element={<SubSurfDeleteAccountPage />} />
-        <Route path="/delete-account" element={<SubSurfDeleteAccountPage />} />
+          {/* Central Jurídica e Políticas da Plataforma */}
+          <Route path="/central-juridica" element={<LegalCenterPage />} />
+          <Route path="/juridico" element={<LegalCenterPage />} />
+          <Route path="/legal" element={<LegalCenterPage />} />
+          <Route path="/privacidade" element={<LegalCenterPage />} />
+          <Route path="/politica-de-privacidade" element={<LegalDocumentPage forcedSlug="politica-de-privacidade" />} />
+          <Route path="/politica-privacidade" element={<LegalDocumentPage forcedSlug="politica-de-privacidade" />} />
+          <Route path="/termos-de-uso" element={<LegalDocumentPage forcedSlug="termos-de-uso" />} />
+          <Route path="/termos-de-servico" element={<LegalDocumentPage forcedSlug="termos-de-uso" />} />
+          <Route path="/termos" element={<LegalDocumentPage forcedSlug="termos-de-uso" />} />
+          <Route path="/politica-de-cookies" element={<LegalDocumentPage forcedSlug="politica-de-cookies" />} />
+          <Route path="/politica-cookies" element={<LegalDocumentPage forcedSlug="politica-de-cookies" />} />
+          <Route path="/politica-de-protecao-de-dados" element={<LegalDocumentPage forcedSlug="politica-de-protecao-de-dados" />} />
+          <Route path="/protecao-de-dados" element={<LegalDocumentPage forcedSlug="politica-de-protecao-de-dados" />} />
+          <Route path="/politica-de-seguranca" element={<LegalDocumentPage forcedSlug="politica-de-seguranca" />} />
+          <Route path="/politica-de-compartilhamento-de-dados" element={<LegalDocumentPage forcedSlug="politica-de-compartilhamento-de-dados" />} />
+          <Route path="/politica-de-exclusao-de-dados" element={<LegalDocumentPage forcedSlug="politica-de-exclusao-de-dados" />} />
+          <Route path="/politica-de-exclusao-de-conta-e-dados" element={<LegalDocumentPage forcedSlug="politica-de-exclusao-de-dados" />} />
+          <Route path="/direitos-autorais" element={<LegalDocumentPage forcedSlug="direitos-autorais" />} />
+          <Route path="/propriedade-intelectual" element={<LegalDocumentPage forcedSlug="direitos-autorais" />} />
+          <Route path="/regras-dos-jogos" element={<LegalDocumentPage forcedSlug="regras-dos-jogos" />} />
+          <Route path="/regras-de-contas" element={<LegalDocumentPage forcedSlug="regras-de-contas" />} />
+          <Route path="/politica-de-anuncios" element={<LegalDocumentPage forcedSlug="politica-de-anuncios" />} />
+          <Route path="/juridico/:slug" element={<LegalDocumentPage />} />
 
-        {/* Painel Administrativo */}
-        <Route path="/admin" element={<ProtectedAdminRoute />} />
-        <Route path="/admin/login" element={<AdminLoginPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          {/* Aplicativo Sub Surf (Google Play) */}
+          <Route path="/politica-privacidade-sub-surf" element={<SubSurfPrivacyPolicyPage />} />
+          <Route path="/sub-surf/politica-privacidade" element={<SubSurfPrivacyPolicyPage />} />
+          <Route path="/subsurf/politica-de-privacidade" element={<SubSurfPrivacyPolicyPage />} />
+          <Route path="/privacy-policy" element={<SubSurfPrivacyPolicyPage />} />
+          <Route path="/excluir-conta" element={<SubSurfDeleteAccountPage />} />
+          <Route path="/subsurf/excluir-conta" element={<SubSurfDeleteAccountPage />} />
+          <Route path="/sub-surf/excluir-conta" element={<SubSurfDeleteAccountPage />} />
+          <Route path="/delete-account" element={<SubSurfDeleteAccountPage />} />
+
+          {/* Painel Administrativo (noindex) */}
+          <Route path="/admin" element={<ProtectedAdminRoute />} />
+          <Route path="/admin/login" element={<AdminLoginPage />} />
+
+          {/* Página 404 Personalizada (sem Soft 404) */}
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </Suspense>
       {!isAdminRoute && <ToastNotification />}
       {!isAdminRoute && <CookieConsentBanner />}
     </ErrorBoundary>
@@ -1045,6 +1126,41 @@ function Home() {
   const [isPrivacyPolicyOpen, setIsPrivacyPolicyOpen] = useState(false);
   const [isTermsOfUseOpen, setIsTermsOfUseOpen] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('Todos');
+  const [catalogGames, setCatalogGames] = useState<PublicGameItem[]>([]);
+
+  const homeTitle = 'Cobra Games Jr — Jogos Online Grátis para Navegador e Celular';
+  const homeDescription =
+    'Jogue jogos online grátis direto no navegador sem baixar ou baixe jogos gratuitos para Android no Cobra Games Jr. Ação, corrida 3D, aventura, arcade e lançamentos.';
+
+  const homeJsonLd = useMemo(() => {
+    const graph: Array<Record<string, any>> = [
+      buildOrganizationSchema(),
+      buildWebSiteSchema(),
+      buildWebPageSchema({
+        path: '/',
+        name: homeTitle,
+        description: homeDescription,
+        type: 'WebPage',
+      }),
+    ];
+    if (catalogGames.length > 0) {
+      graph.push(
+        buildItemListSchema({
+          name: 'Catálogo de Jogos Online Grátis — Cobra Games Jr',
+          description: homeDescription,
+          items: catalogGames.map((g) => ({
+            name: g.title,
+            path: getGameCanonicalPath(g),
+            image: g.image,
+          })),
+        })
+      );
+    }
+    return {
+      '@context': 'https://schema.org',
+      '@graph': graph,
+    };
+  }, [catalogGames]);
 
   const handleNavigateToCategory = (catName?: string) => {
     if (catName) {
@@ -1092,12 +1208,33 @@ function Home() {
 
   return (
     <div className="min-h-screen bg-white text-slate-900 font-sans selection:bg-blue-100">
+      <SeoHead
+        title={homeTitle}
+        description={homeDescription}
+        canonicalPath="/"
+        keywords={[
+          'jogos online grátis',
+          'jogos gratuitos para jogar',
+          'jogos para navegador',
+          'jogos online sem baixar',
+          'baixar jogos grátis',
+          'jogos para Android',
+          'jogos de aventura',
+          'jogos de corrida',
+          'jogos de ação',
+          'jogos novos',
+          'lançamentos de jogos',
+          'Cobra Games Jr',
+        ]}
+        jsonLd={homeJsonLd}
+      />
       <Navbar />
       <main>
         <HeroAndStats onNavigateToCategory={handleNavigateToCategory} />
         <OtherGames 
           activeCategory={selectedCategory} 
-          setActiveCategory={setSelectedCategory} 
+          setActiveCategory={setSelectedCategory}
+          onGamesLoaded={setCatalogGames}
         />
         <SiteDescriptionSection />
       </main>

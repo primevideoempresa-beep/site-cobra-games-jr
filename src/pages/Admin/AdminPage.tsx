@@ -43,6 +43,7 @@ import { SecuritySettings } from './components/SecuritySettings';
 import { LegalManager } from './components/LegalManager';
 import { SecuritySessionManager, maskEmail } from '../../lib/security';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { SeoHead } from '../../components/SeoHead';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
 
 function formatFirestoreDate(ts: any, pattern = 'HH:mm (dd/MM)'): string {
@@ -516,6 +517,11 @@ export const AdminPage = () => {
 
   return (
     <div className="min-h-screen bg-black text-zinc-100 flex flex-col lg:flex-row">
+      <SeoHead
+        title="Painel Administrativo | Cobra Games Jr"
+        description="Painel administrativo restrito."
+        robots="noindex, nofollow, noarchive"
+      />
       <Toaster richColors position="top-right" theme="dark" />
       <Sidebar 
         activeTab={activeTab} 

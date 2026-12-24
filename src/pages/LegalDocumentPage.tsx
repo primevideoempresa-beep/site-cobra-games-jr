@@ -23,6 +23,14 @@ import {
 import { CONSENT_UPDATED_EVENT, LegalService } from '../services/legalService';
 import { SUPPORT_CONFIG, normalizePublicSupportEmail } from '../lib/supportConfig';
 import { SupportContactCard } from '../components/SupportContactPanel';
+import { SeoHead } from '../components/SeoHead';
+import {
+  buildBreadcrumbSchema,
+  buildOrganizationSchema,
+  buildWebPageSchema,
+  buildWebSiteSchema,
+  truncateSeoText,
+} from '../lib/seo';
 
 interface LegalDocumentPageProps {
   forcedSlug?: string;
@@ -85,7 +93,6 @@ export function LegalDocumentPage({ forcedSlug }: LegalDocumentPageProps) {
     LegalService.getDocument(resolvedSlug).then((doc) => {
       if (mounted) {
         setDocumentData(doc);
-        document.title = `${doc.title} | COBRA GAMES JR`;
       }
     });
 
@@ -150,8 +157,39 @@ export function LegalDocumentPage({ forcedSlug }: LegalDocumentPageProps) {
     (d) => d.slug !== resolvedSlug && !d.isExternalRoute
   ).slice(0, 6);
 
+  const seoTitle = `${documentData.title} | Cobra Games Jr`;
+  const seoDescription = truncateSeoText(
+    documentData.summary ||
+      `${documentData.title} oficial do portal Cobra Games Jr — jogos online grátis.`,
+    158
+  );
+  const canonicalRoute = documentData.routePath || `/${documentData.slug}`;
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 font-sans">
+      <SeoHead
+        title={seoTitle}
+        description={seoDescription}
+        canonicalPath={canonicalRoute}
+        jsonLd={{
+          '@context': 'https://schema.org',
+          '@graph': [
+            buildOrganizationSchema(),
+            buildWebSiteSchema(),
+            buildWebPageSchema({
+              path: canonicalRoute,
+              name: seoTitle,
+              description: seoDescription,
+              dateModified: documentData.updatedAt,
+            }),
+            buildBreadcrumbSchema([
+              { name: 'Início', path: '/' },
+              { name: 'Central Jurídica', path: '/central-juridica' },
+              { name: documentData.shortTitle, path: canonicalRoute },
+            ]),
+          ],
+        }}
+      />
       {/* Header */}
       <header className="sticky top-0 z-40 bg-blue-900 text-white border-b border-blue-800 print:hidden">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
@@ -536,7 +574,7 @@ export function LegalDocumentPage({ forcedSlug }: LegalDocumentPageProps) {
       {/* Footer */}
       <footer className="bg-white border-t border-slate-200 py-8 print:hidden">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <p>© {new Date().getFullYear()} COBRA GAMES JR · https://www.cobragamesjr.com.br/</p>
+          <p>© {new Date().getFullYear()} COBRA GAMES JR · https://cobra-games-jr.vercel.app/</p>
           <div className="flex flex-wrap items-center gap-4">
             <a
               href={SUPPORT_CONFIG.mailto}

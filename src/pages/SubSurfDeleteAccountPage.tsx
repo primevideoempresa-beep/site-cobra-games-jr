@@ -2,6 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, Mail, Send } from 'lucide-react';
 import { LegalService } from '../services/legalService';
+import { SeoHead } from '../components/SeoHead';
+import {
+  buildBreadcrumbSchema,
+  buildOrganizationSchema,
+  buildWebPageSchema,
+  buildWebSiteSchema,
+} from '../lib/seo';
 
 export const SubSurfDeleteAccountPage: React.FC = () => {
   const [fullName, setFullName] = useState('');
@@ -16,12 +23,7 @@ export const SubSurfDeleteAccountPage: React.FC = () => {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    const previousTitle = document.title;
-    document.title = 'Exclusão de Conta e Dados – Sub Surf – Cobra Games Jr';
     window.scrollTo(0, 0);
-    return () => {
-      document.title = previousTitle;
-    };
   }, []);
 
   const buildMessage = () => {
@@ -109,8 +111,34 @@ export const SubSurfDeleteAccountPage: React.FC = () => {
     }
   };
 
+  const seoTitle = 'Exclusão de Conta e Dados – Sub Surf | Cobra Games Jr';
+  const seoDescription =
+    'Saiba como excluir permanentemente sua conta e dados associados ao aplicativo Android Sub Surf – Cobra Games Jr (com.cobragamesjr.subsurf).';
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-700 font-sans antialiased flex flex-col">
+      <SeoHead
+        title={seoTitle}
+        description={seoDescription}
+        canonicalPath="/excluir-conta"
+        jsonLd={{
+          '@context': 'https://schema.org',
+          '@graph': [
+            buildOrganizationSchema(),
+            buildWebSiteSchema(),
+            buildWebPageSchema({
+              path: '/excluir-conta',
+              name: seoTitle,
+              description: seoDescription,
+            }),
+            buildBreadcrumbSchema([
+              { name: 'Início', path: '/' },
+              { name: 'Central Jurídica', path: '/central-juridica' },
+              { name: 'Exclusão de Conta – Sub Surf', path: '/excluir-conta' },
+            ]),
+          ],
+        }}
+      />
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
           <Link

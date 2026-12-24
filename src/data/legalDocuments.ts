@@ -131,7 +131,7 @@ export const LEGAL_CATEGORY_META: Record<
 
 export const CORPORATE_IDENTIFICATION_BLOCK = {
   brand: 'COBRA GAMES JR',
-  officialSite: 'https://www.cobragamesjr.com.br/',
+  officialSite: 'https://cobra-games-jr.vercel.app/',
   legalEntityName: '[PREENCHER: Razão Social completa / Nome empresarial oficial]',
   taxId: '[PREENCHER: CNPJ ou CPF do controlador responsável]',
   address: 'Aldeia nº 24, Edifício: 17 — [PREENCHER: Bairro, Cidade, UF e CEP completos]',
@@ -155,7 +155,7 @@ export const DEFAULT_LEGAL_DOCUMENTS: LegalDocument[] = [
     summary:
       'Explica de forma transparente quais dados o portal COBRA GAMES JR efetivamente coleta, armazena, compartilha e como exercer seus direitos previstos na LGPD.',
     legalBasis: ['LGPD — Lei nº 13.709/2018', 'Marco Civil da Internet — Lei nº 12.965/2014'],
-    appliesTo: 'Portal Web COBRA GAMES JR (https://www.cobragamesjr.com.br/)',
+    appliesTo: 'Portal Web COBRA GAMES JR (https://cobra-games-jr.vercel.app/)',
     routePath: '/politica-de-privacidade',
     lastChangeNote:
       'Auditoria jurídica completa (v3.0.0): adequação integral à LGPD, transparência técnica sobre Firebase/Firestore, Google Consent Mode v2 e inclusão de campos de identificação empresarial.',
@@ -306,7 +306,7 @@ export const DEFAULT_LEGAL_DOCUMENTS: LegalDocument[] = [
       'Código Civil — Lei nº 10.406/2002',
       'Código de Defesa do Consumidor — Lei nº 8.078/1990 (quando aplicável)'
     ],
-    appliesTo: 'Todos os visitantes e usuários do portal https://www.cobragamesjr.com.br/',
+    appliesTo: 'Todos os visitantes e usuários do portal https://cobra-games-jr.vercel.app/',
     routePath: '/termos-de-uso',
     lastChangeNote:
       'Consolidação dos Termos de Uso e Termos de Serviço (v3.0.0) com registro de aceite versionado, adequação ao Marco Civil, CDC quando aplicável e cláusulas reais de serviço.',
@@ -315,7 +315,7 @@ export const DEFAULT_LEGAL_DOCUMENTS: LegalDocument[] = [
         id: 'aceitacao-objeto',
         title: '1. Objeto e Aceitação dos Termos',
         paragraphs: [
-          'Estes Termos de Uso e Termos de Serviço ("Termos") regulam o acesso e a utilização do site COBRA GAMES JR (https://www.cobragamesjr.com.br/), incluindo seu catálogo de jogos HTML5/WebGL executados no navegador, páginas informativas, formulário de contato e links oficiais para aplicativos móveis.',
+          'Estes Termos de Uso e Termos de Serviço ("Termos") regulam o acesso e a utilização do site COBRA GAMES JR (https://cobra-games-jr.vercel.app/), incluindo seu catálogo de jogos HTML5/WebGL executados no navegador, páginas informativas, formulário de contato e links oficiais para aplicativos móveis.',
           'Ao navegar, jogar ou registrar sua concordância expressa na plataforma, você declara ter lido e compreendido estes Termos, bem como a Política de Privacidade (/politica-de-privacidade) e demais documentos integrantes da Central Jurídica (/central-juridica).',
           'Você pode registrar formalmente sua aceitação da versão vigente na Central Jurídica ou no modal de Termos, sem qualquer caixa previamente marcada.'
         ]
@@ -418,7 +418,7 @@ export const DEFAULT_LEGAL_DOCUMENTS: LegalDocument[] = [
     summary:
       'Detalha todos os cookies, chaves de localStorage e sessionStorage utilizados no COBRA GAMES JR, sua finalidade real e como gerenciar ou revogar seu consentimento.',
     legalBasis: ['LGPD — Lei nº 13.709/2018 (Arts. 7º, I e 8º)', 'Marco Civil da Internet — Lei nº 12.965/2014'],
-    appliesTo: 'Portal Web COBRA GAMES JR (https://www.cobragamesjr.com.br/)',
+    appliesTo: 'Portal Web COBRA GAMES JR (https://cobra-games-jr.vercel.app/)',
     routePath: '/politica-de-cookies',
     lastChangeNote:
       'Atualização v3.0.0: inclusão de inventário real de chaves localStorage/sessionStorage, Google Consent Mode v2 (bloqueio padrão até consentimento) e correção de textos desatualizados.',
@@ -533,7 +533,7 @@ export const DEFAULT_LEGAL_DOCUMENTS: LegalDocument[] = [
           `Nome do Encarregado (DPO): ${CORPORATE_IDENTIFICATION_BLOCK.dpoName}`,
           `E-mail dedicado do Encarregado: ${CORPORATE_IDENTIFICATION_BLOCK.dpoEmail}`,
           `Canal operacional atual: ${CORPORATE_IDENTIFICATION_BLOCK.portalContactEmail}`,
-          'Canal online com geração de protocolo: https://www.cobragamesjr.com.br/central-juridica#canal-lgpd'
+          'Canal online com geração de protocolo: https://cobra-games-jr.vercel.app/central-juridica#canal-lgpd'
         ]
       },
       {
@@ -849,7 +849,7 @@ export const DEFAULT_LEGAL_DOCUMENTS: LegalDocument[] = [
         id: 'acesso-visitantes-web',
         title: '1. Acesso de Visitantes no Portal Web (Sem Cadastro Público)',
         paragraphs: [
-          'O portal web https://www.cobragamesjr.com.br/ não possui sistema de criação de conta ou login público para visitantes. Qualquer pessoa pode navegar pelo catálogo, ler as políticas e jogar gratuitamente sem fornecer senha ou cadastro.',
+          'O portal web https://cobra-games-jr.vercel.app/ não possui sistema de criação de conta ou login público para visitantes. Qualquer pessoa pode navegar pelo catálogo, ler as políticas e jogar gratuitamente sem fornecer senha ou cadastro.',
           'Sempre que você utilizar serviços interativos do portal (como o formulário de contato ou o canal LGPD), deverá informar dados verdadeiros e pertencentes a você.'
         ]
       },

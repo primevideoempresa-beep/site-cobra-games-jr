@@ -29,6 +29,14 @@ import {
   ACTIVE_MAX_ZIP_SIZE_BYTES,
   DEFAULT_RETAINED_BACKUPS,
 } from './server-publisher.js';
+import {
+  buildServerRobotsTxt,
+  buildServerSitemapXml,
+  injectSeoIntoHtml,
+  mergeGamesForSeo,
+  resolveServerRouteSeo,
+  type ServerSeoGame,
+} from './server-seo.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -316,7 +324,7 @@ app.use(express.json({ limit: '50mb' }));
 
 // Security guard: never expose internal server files or private config via HTTP
 const BLOCKED_INTERNAL_PATH_PATTERNS = [
-  /^\/server(?:-publisher)?\.(?:js|ts|mjs|cjs|map)$/i,
+  /^\/server(?:-(?:publisher|seo))?\.(?:js|ts|mjs|cjs|map)$/i,
   /^\/server-dist(?:\/|$)/i,
   /^\/scripts(?:\/|$)/i,
   /^\/tsconfig(?:\.[^/]+)?\.json$/i,
@@ -343,6 +351,15 @@ app.use((req, res, next) => {
   if (!isViteDevJsonModuleImport && BLOCKED_INTERNAL_PATH_PATTERNS.some((pattern) => pattern.test(normalizedPath))) {
     return res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' });
   }
+
+  // Enforce noindex HTTP headers for private administrative and API routes
+  const lowerPath = normalizedPath.toLowerCase();
+  if (lowerPath === '/admin' || lowerPath.startsWith('/admin/')) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  } else if (lowerPath === '/api' || lowerPath.startsWith('/api/')) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+  }
+
   return next();
 });
 
@@ -794,6 +811,114 @@ app.get('/api/public/catalog', async (_req, res) => {
 app.post('/api/public/catalog/invalidate', verifyAdmin, (_req, res) => {
   invalidateServerCatalogCache();
   return res.status(200).json({ success: true, invalidatedAt: Date.now() });
+});
+
+async function getServerCatalogGamesForSeo(): Promise<{
+  games: ServerSeoGame[];
+  catalogLoaded: boolean;
+}> {
+  const now = Date.now();
+  const cached = serverCatalogState.snapshot;
+  if (cached && now - cached.cachedAt < SERVER_CATALOG_TTL_MS) {
+    return {
+      games: mergeGamesForSeo(cached.games as ServerSeoGame[]),
+      catalogLoaded: true,
+    };
+  }
+
+  if (serverCatalogState.adminUnavailable) {
+    return { games: mergeGamesForSeo(null), catalogLoaded: false };
+  }
+
+  if (
+    cached &&
+    serverCatalogState.lastQuotaBlockedAt > 0 &&
+    now - serverCatalogState.lastQuotaBlockedAt < 60_000
+  ) {
+    return {
+      games: mergeGamesForSeo(cached.games as ServerSeoGame[]),
+      catalogLoaded: true,
+    };
+  }
+
+  try {
+    const [gamesSnap, bannersSnap] = await Promise.all([
+      db
+        .collection('games')
+        .orderBy(FieldPath.documentId())
+        .limit(SERVER_CATALOG_GAMES_LIMIT + 1)
+        .get(),
+      db
+        .collection('banners')
+        .orderBy(FieldPath.documentId())
+        .limit(SERVER_CATALOG_BANNERS_LIMIT)
+        .get(),
+    ]);
+
+    const hasMore = gamesSnap.docs.length > SERVER_CATALOG_GAMES_LIMIT;
+    const pageGameDocs = hasMore
+      ? gamesSnap.docs.slice(0, SERVER_CATALOG_GAMES_LIMIT)
+      : gamesSnap.docs;
+    const lastCursorId =
+      pageGameDocs.length > 0 ? pageGameDocs[pageGameDocs.length - 1].id : null;
+
+    const games = pageGameDocs
+      .map((d) => projectPublicGame(d.id, d.data() || {}))
+      .filter((g) => g.active !== false);
+
+    const banners = bannersSnap.docs
+      .map((d) => projectPublicBanner(d.id, d.data() || {}))
+      .filter((b) => b.active !== false);
+
+    serverCatalogState.snapshot = {
+      games,
+      banners,
+      hasMore,
+      lastCursorId,
+      cachedAt: Date.now(),
+    };
+    serverCatalogState.lastQuotaBlockedAt = 0;
+
+    return {
+      games: mergeGamesForSeo(games as ServerSeoGame[]),
+      catalogLoaded: true,
+    };
+  } catch (err: any) {
+    if (isMissingAdminCredentialsError(err)) {
+      serverCatalogState.adminUnavailable = true;
+    } else if (isQuotaExceededError(err)) {
+      serverCatalogState.lastQuotaBlockedAt = Date.now();
+    }
+    if (cached) {
+      return {
+        games: mergeGamesForSeo(cached.games as ServerSeoGame[]),
+        catalogLoaded: true,
+      };
+    }
+    return { games: mergeGamesForSeo(null), catalogLoaded: false };
+  }
+}
+
+// Technical SEO: Dynamic robots.txt and sitemap.xml (includes newly published games automatically)
+app.get('/robots.txt', (_req, res) => {
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
+  return res.status(200).send(buildServerRobotsTxt());
+});
+
+app.get('/sitemap.xml', async (_req, res) => {
+  try {
+    const { games } = await getServerCatalogGamesForSeo();
+    const xml = buildServerSitemapXml(games);
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
+    return res.status(200).send(xml);
+  } catch {
+    const xml = buildServerSitemapXml(null);
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=600');
+    return res.status(200).send(xml);
+  }
 });
 
 async function restoreRemoteStorageZip(context: {
@@ -1922,23 +2047,45 @@ async function startServer() {
 
     app.use(vite.middlewares);
 
-    // Serve index.html for all non-API routes in dev
+    // Serve index.html for all non-API routes in dev with per-route SEO/OG injection
     app.get('*', async (req, res, next) => {
       if (req.url.startsWith('/api') || req.url.startsWith('/games')) {
         return next();
       }
       try {
         const template = fs.readFileSync(path.resolve(projectRoot, 'index.html'), 'utf-8');
-        const html = await vite.transformIndexHtml(req.originalUrl, template);
-        res.status(200).set({ 'Content-Type': 'text/html' }).end(html);
+        const transformed = await vite.transformIndexHtml(req.originalUrl, template);
+        const { games, catalogLoaded } = await getServerCatalogGamesForSeo();
+        const seo = resolveServerRouteSeo(req.path, games, catalogLoaded);
+        const html = injectSeoIntoHtml(transformed, seo);
+        if (seo.status === 404) {
+          res.setHeader('X-Robots-Tag', 'noindex, follow');
+        }
+        res.status(seo.status).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(html);
       } catch (e) {
         vite.ssrFixStacktrace(e as Error);
         next(e);
       }
     });
   } else {
-    // Explicitly serve ONLY the frontend dist/ directory (never server-dist/)
-    app.use(express.static(frontendDistDir));
+    // Optimized caching for hashed assets and banners (Core Web Vitals)
+    app.use(
+      '/assets',
+      express.static(path.join(frontendDistDir, 'assets'), {
+        maxAge: '365d',
+        immutable: true,
+      })
+    );
+    app.use(
+      '/banners',
+      express.static(path.join(frontendDistDir, 'banners'), {
+        maxAge: '1d',
+      })
+    );
+
+    // Explicitly serve ONLY the frontend dist/ directory (never server-dist/),
+    // with index: false so "/" also receives dynamic per-route SEO metadata
+    app.use(express.static(frontendDistDir, { index: false }));
 
     // Allowlisted Desk Racer 3D GLB model fallback proxy for production builds
     const ALLOWED_DESK_RACER_GLBS = new Set([
@@ -1981,11 +2128,30 @@ async function startServer() {
       });
     });
 
-    app.get('*', (req, res) => {
+    const prodIndexPath = path.join(frontendDistDir, 'index.html');
+    const cachedProdIndexHtml = fs.existsSync(prodIndexPath)
+      ? fs.readFileSync(prodIndexPath, 'utf-8')
+      : null;
+
+    app.get('*', async (req, res) => {
       if (req.url.startsWith('/api') || req.url.startsWith('/games')) {
         return res.status(404).json({ error: 'Not found' });
       }
-      res.sendFile(path.join(frontendDistDir, 'index.html'));
+      try {
+        const template =
+          cachedProdIndexHtml || fs.readFileSync(prodIndexPath, 'utf-8');
+        const { games, catalogLoaded } = await getServerCatalogGamesForSeo();
+        const seo = resolveServerRouteSeo(req.path, games, catalogLoaded);
+        const html = injectSeoIntoHtml(template, seo);
+        if (seo.status === 404) {
+          res.setHeader('X-Robots-Tag', 'noindex, follow');
+        }
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+        return res.status(seo.status).send(html);
+      } catch {
+        return res.sendFile(prodIndexPath);
+      }
     });
   }
 
