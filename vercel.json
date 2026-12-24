@@ -4,6 +4,13 @@
   "outputDirectory": "dist",
   "headers": [
     {
+      "source": "/og-image.jpg",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400, s-maxage=86400" },
+        { "key": "Access-Control-Allow-Origin", "value": "*" }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
@@ -22,6 +29,8 @@
     { "source": "/subsurf/politica-de-privacidade", "destination": "/privacy-policy.html" },
     { "source": "/subsurf/politica-de-privacidade/", "destination": "/privacy-policy.html" },
     { "source": "/privacy-policy", "destination": "/privacy-policy.html" },
+    { "source": "/excluir-conta", "destination": "/delete-account.html" },
+    { "source": "/excluir-conta/", "destination": "/delete-account.html" },
     { "source": "/subsurf/excluir-conta", "destination": "/delete-account.html" },
     { "source": "/subsurf/excluir-conta/", "destination": "/delete-account.html" },
     { "source": "/sub-surf/excluir-conta", "destination": "/delete-account.html" },

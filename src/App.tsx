@@ -897,6 +897,7 @@ export default function App() {
         <Route path="/sub-surf/politica-privacidade" element={<SubSurfPrivacyPolicyPage />} />
         <Route path="/subsurf/politica-de-privacidade" element={<SubSurfPrivacyPolicyPage />} />
         <Route path="/privacy-policy" element={<SubSurfPrivacyPolicyPage />} />
+        <Route path="/excluir-conta" element={<SubSurfDeleteAccountPage />} />
         <Route path="/subsurf/excluir-conta" element={<SubSurfDeleteAccountPage />} />
         <Route path="/sub-surf/excluir-conta" element={<SubSurfDeleteAccountPage />} />
         <Route path="/delete-account" element={<SubSurfDeleteAccountPage />} />

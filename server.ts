@@ -1888,6 +1888,8 @@ app.get(
 
 app.get(
   [
+    '/excluir-conta',
+    '/excluir-conta.html',
     '/subsurf/excluir-conta',
     '/sub-surf/excluir-conta',
     '/delete-account',
