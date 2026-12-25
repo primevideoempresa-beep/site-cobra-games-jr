@@ -419,6 +419,17 @@ const STATIC_PUBLIC_PAGES: StaticPageSeo[] = [
     priority: '0.4',
     changefreq: 'monthly',
   },
+  {
+    canonicalPath: '/privacidade-raposa-lunar',
+    title: 'Política de Privacidade | Raposa Lunar – Cobra Games JR',
+    description:
+      'Política de Privacidade oficial do jogo Android Raposa Lunar, da Cobra Games JR. Apresenta as práticas de privacidade e proteção de dados do aplicativo.',
+    keywords:
+      'Política de Privacidade Raposa Lunar, Raposa Lunar Cobra Games JR, privacidade Raposa Lunar, proteção de dados Raposa Lunar, LGPD',
+    priority: '0.5',
+    changefreq: 'monthly',
+    pageType: 'WebPage',
+  },
 ];
 
 export function getServerSiteUrl(): string {

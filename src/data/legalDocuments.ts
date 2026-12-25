@@ -950,6 +950,32 @@ export const DEFAULT_LEGAL_DOCUMENTS: LegalDocument[] = [
         ]
       }
     ]
+  },
+  {
+    slug: 'privacidade-raposa-lunar',
+    title: 'Política de Privacidade – Raposa Lunar',
+    shortTitle: 'Raposa Lunar',
+    category: 'apps_moveis',
+    version: '1.0.0',
+    publishedAt: '2026-12-25',
+    updatedAt: '2026-12-25',
+    summary:
+      'Política de Privacidade oficial do aplicativo Android Raposa Lunar, da Cobra Games JR, apresentando as práticas de privacidade, segurança e proteção de dados do jogo.',
+    legalBasis: ['LGPD — Lei nº 13.709/2018', 'Política de Dados do Usuário do Google Play'],
+    appliesTo: 'Aplicativo Android Raposa Lunar — Cobra Games JR',
+    routePath: '/privacidade-raposa-lunar',
+    isExternalRoute: true,
+    lastChangeNote:
+      'Publicação oficial da Política de Privacidade do aplicativo Android Raposa Lunar em /privacidade-raposa-lunar.',
+    sections: [
+      {
+        id: 'resumo-raposa-lunar',
+        title: '1. Acesso à Política Completa do Aplicativo Raposa Lunar',
+        paragraphs: [
+          'O aplicativo Android Raposa Lunar possui página pública dedicada de Política de Privacidade acessível em https://www.cobragamesjr.com.br/privacidade-raposa-lunar, sem necessidade de login ou cadastro.'
+        ]
+      }
+    ]
   }
 ];
 
