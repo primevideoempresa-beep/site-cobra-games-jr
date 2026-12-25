@@ -219,7 +219,7 @@ service cloud.firestore {
           'portabilidade', 'revogacao_consentimento', 'informacao_compartilhamento',
           'direitos_autorais', 'outro'
         ] &&
-        data.scope in ['portal_web', 'sub_surf_app', 'ambos'] &&
+        data.scope in ['portal_web', 'sub_surf_app', 'raposa_lunar_app', 'ambos'] &&
         data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
         data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
         (!('visitorId' in data) || (data.visitorId is string && data.visitorId.size() <= 128)) &&
@@ -232,6 +232,138 @@ service cloud.firestore {
       return data.diff(existing).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']) &&
         data.status in ['pending', 'in_review', 'completed', 'rejected'] &&
         (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000)) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidDeletionProtocol(protocol) {
+      return protocol is string &&
+        protocol.size() >= 10 &&
+        protocol.size() <= 40 &&
+        protocol.matches('^RL-DEL-[0-9]{8}-[A-Z0-9]{6}$');
+    }
+
+    function isValidAccountDeletionRequestCreate(data) {
+      return data.keys().hasAll([
+          'protocol', 'app', 'appName', 'developer', 'fullName', 'email',
+          'confirmedPermanentDeletion', 'status', 'verificationStatus',
+          'slaDays', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'protocol', 'app', 'appName', 'developer', 'fullName', 'email',
+          'playerUid', 'additionalNotes', 'confirmedPermanentDeletion',
+          'sourceUrl', 'status', 'verificationStatus', 'slaDays',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidDeletionProtocol(data.protocol) &&
+        data.app == 'raposa_lunar' &&
+        data.appName is string && data.appName.size() > 0 && data.appName.size() <= 60 &&
+        data.developer is string && data.developer.size() > 0 && data.developer.size() <= 60 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        (!('playerUid' in data) || (data.playerUid is string && data.playerUid.size() <= 128)) &&
+        (!('additionalNotes' in data) || (data.additionalNotes is string && data.additionalNotes.size() <= 1000)) &&
+        (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 200)) &&
+        data.confirmedPermanentDeletion == true &&
+        data.status == 'received' &&
+        data.verificationStatus == 'pending_verification' &&
+        data.slaDays == 30 &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAccountDeletionChecklist(checklist) {
+      return checklist is map &&
+        checklist.keys().hasOnly([
+          'firebaseAuthDeleted',
+          'firestoreProfileDeleted',
+          'cloudProgressDeleted',
+          'rewardsCurrencyDeleted',
+          'preferencesDeleted',
+          'associatedDataDeleted',
+          'legalRetentionApplied',
+          'legalRetentionReason'
+        ]) &&
+        (!('firebaseAuthDeleted' in checklist) || checklist.firebaseAuthDeleted is bool) &&
+        (!('firestoreProfileDeleted' in checklist) || checklist.firestoreProfileDeleted is bool) &&
+        (!('cloudProgressDeleted' in checklist) || checklist.cloudProgressDeleted is bool) &&
+        (!('rewardsCurrencyDeleted' in checklist) || checklist.rewardsCurrencyDeleted is bool) &&
+        (!('preferencesDeleted' in checklist) || checklist.preferencesDeleted is bool) &&
+        (!('associatedDataDeleted' in checklist) || checklist.associatedDataDeleted is bool) &&
+        (!('legalRetentionApplied' in checklist) || checklist.legalRetentionApplied is bool) &&
+        (!('legalRetentionReason' in checklist) || (checklist.legalRetentionReason is string && checklist.legalRetentionReason.size() <= 500));
+    }
+
+    function isValidAccountDeletionRequestUpdate(data, existing) {
+      return data.diff(existing).affectedKeys().hasOnly([
+          'status',
+          'verificationStatus',
+          'verificationMethod',
+          'verificationEvidence',
+          'verifiedAt',
+          'verifiedBy',
+          'deletionChecklist',
+          'firestorePurgedCount',
+          'firestorePurgedPaths',
+          'adminNotes',
+          'processedBy',
+          'completedAt',
+          'updatedAt'
+        ]) &&
+        data.protocol == existing.protocol &&
+        data.app == existing.app &&
+        data.email == existing.email &&
+        data.fullName == existing.fullName &&
+        data.confirmedPermanentDeletion == existing.confirmedPermanentDeletion &&
+        data.createdAt == existing.createdAt &&
+        data.status in ['received', 'verifying_identity', 'in_progress', 'completed', 'rejected'] &&
+        data.verificationStatus in ['pending_verification', 'verified', 'failed'] &&
+        (!('verificationMethod' in data) || (data.verificationMethod is string && data.verificationMethod.size() <= 120)) &&
+        (!('verificationEvidence' in data) || (data.verificationEvidence is string && data.verificationEvidence.size() <= 500)) &&
+        (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 40)) &&
+        (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 120)) &&
+        (!('deletionChecklist' in data) || isValidAccountDeletionChecklist(data.deletionChecklist)) &&
+        (!('firestorePurgedCount' in data) || (data.firestorePurgedCount is int && data.firestorePurgedCount >= 0 && data.firestorePurgedCount <= 10000)) &&
+        (!('firestorePurgedPaths' in data) || (data.firestorePurgedPaths is list && data.firestorePurgedPaths.size() <= 50)) &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1500)) &&
+        (!('processedBy' in data) || (data.processedBy is string && data.processedBy.size() <= 120)) &&
+        (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 40)) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidDeletionRequestStatusCreate(data, protocol) {
+      return data.keys().hasAll([
+          'protocol', 'app', 'status', 'verificationStatus',
+          'slaDays', 'statusMessage', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'protocol', 'app', 'status', 'verificationStatus',
+          'slaDays', 'statusMessage', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidDeletionProtocol(protocol) &&
+        data.protocol == protocol &&
+        data.app == 'raposa_lunar' &&
+        data.status == 'received' &&
+        data.verificationStatus == 'pending_verification' &&
+        data.slaDays == 30 &&
+        data.statusMessage is string && data.statusMessage.size() > 0 && data.statusMessage.size() <= 300 &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidDeletionRequestStatusUpdate(data, existing, protocol) {
+      return data.diff(existing).affectedKeys().hasOnly([
+          'status', 'verificationStatus', 'statusMessage', 'updatedAt'
+        ]) &&
+        isValidDeletionProtocol(protocol) &&
+        data.protocol == protocol &&
+        data.protocol == existing.protocol &&
+        data.app == existing.app &&
+        data.slaDays == existing.slaDays &&
+        data.createdAt == existing.createdAt &&
+        data.status in ['received', 'verifying_identity', 'in_progress', 'completed', 'rejected'] &&
+        data.verificationStatus in ['pending_verification', 'verified', 'failed'] &&
+        data.statusMessage is string && data.statusMessage.size() > 0 && data.statusMessage.size() <= 300 &&
         data.updatedAt == request.time;
     }
 
@@ -376,6 +508,76 @@ service cloud.firestore {
       allow get, list: if isAdmin();
       allow update: if isAdmin() && isValidId(requestId) && isValidPrivacyRequestUpdate(request.resource.data, resource.data);
       allow delete: if false;
+    }
+
+    // Raposa Lunar Account Deletion Requests (PII-isolated):
+    // Public submission allowed without login (Google Play requirement) with atomic status doc creation;
+    // Reading and processing strictly restricted to verified admins; audit records are never deleted.
+    match /account_deletion_requests/{requestId} {
+      allow create: if isValidId(requestId) &&
+        isValidAccountDeletionRequestCreate(request.resource.data) &&
+        existsAfter(/databases/$(database)/documents/deletion_request_status/$(request.resource.data.protocol));
+      allow get, list: if isAdmin();
+      allow update: if isAdmin() &&
+        isValidId(requestId) &&
+        isValidAccountDeletionRequestUpdate(request.resource.data, resource.data);
+      allow delete: if false;
+    }
+
+    // Zero-PII Public Protocol Status Tracker (Split Collection Strategy — Pillar 6):
+    // Allows requester to check live status by exact protocol without exposing any personal data; listing forbidden.
+    match /deletion_request_status/{protocol} {
+      allow get: if isValidId(protocol) && isValidDeletionProtocol(protocol);
+      allow list: if false;
+      allow create: if isValidId(protocol) && isValidDeletionRequestStatusCreate(request.resource.data, protocol);
+      allow update: if isAdmin() &&
+        isValidId(protocol) &&
+        isValidDeletionRequestStatusUpdate(request.resource.data, resource.data, protocol);
+      allow delete: if false;
+    }
+
+    // Raposa Lunar cloud player data collections:
+    // Enables verified administrators to locate and permanently purge user records during verified deletion requests.
+    match /raposa_lunar_users/{docId} {
+      allow get, delete: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+
+    match /raposa_lunar_profiles/{docId} {
+      allow get, delete: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+
+    match /raposa_lunar_progress/{docId} {
+      allow get, delete: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+
+    match /raposa_lunar_preferences/{docId} {
+      allow get, delete: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+
+    match /raposa_lunar_rewards/{docId} {
+      allow get, delete: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+
+    match /raposa_lunar_players/{docId} {
+      allow get, delete: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+
+    match /users/{userId} {
+      allow get, delete: if isAdmin() && isValidId(userId);
+      allow list: if isAdmin();
+      allow create, update: if false;
     }
   }
 }

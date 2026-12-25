@@ -42,6 +42,7 @@ import { SeedUtility } from './components/SeedUtility';
 import { SystemTest } from './components/SystemTest';
 import { SecuritySettings } from './components/SecuritySettings';
 import { LegalManager } from './components/LegalManager';
+import { AccountDeletionManager } from './components/AccountDeletionManager';
 import { SecuritySessionManager, maskEmail } from '../../lib/security';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { SeoHead } from '../../components/SeoHead';
@@ -561,6 +562,7 @@ export const AdminPage = () => {
             <div>
               <h2 className="text-2xl sm:text-3xl font-black text-white mb-1 sm:mb-2 leading-tight">
                 {activeTab === 'overview' ? 'Visão Geral' : 
+                 activeTab === 'account_deletion' ? 'Exclusão de Contas (Raposa Lunar)' :
                  activeTab === 'realtime' ? 'Tempo Real' : 
                  activeTab === 'visitors' ? 'Visitantes' : 
                  activeTab === 'manage_games' ? 'Gerenciar Catálogo de Jogos' :
@@ -657,6 +659,7 @@ export const AdminPage = () => {
 
           {activeTab === 'manage_games' && <GameManager sharedGames={gamesCatalog} />}
           {activeTab === 'manage_banners' && <BannerManager />}
+          {activeTab === 'account_deletion' && <AccountDeletionManager />}
 
           {activeTab === 'game_stats' && (
             <div className="space-y-10">
@@ -1038,7 +1041,7 @@ export const AdminPage = () => {
             </div>
           )}
 
-          {!['overview', 'visitors', 'manage_games', 'manage_banners', 'game_stats', 'activity', 'admin_logs', 'legal_compliance', 'users_permissions', 'realtime', 'settings', 'security', 'system_test'].includes(activeTab) && (
+          {!['overview', 'visitors', 'manage_games', 'manage_banners', 'game_stats', 'activity', 'admin_logs', 'legal_compliance', 'users_permissions', 'realtime', 'settings', 'security', 'system_test', 'account_deletion'].includes(activeTab) && (
             <div className="flex flex-col items-center justify-center h-[60vh] text-center">
               <div className="p-6 bg-zinc-900 border border-zinc-800 rounded-full mb-6">
                 <Activity className="w-12 h-12 text-orange-500" />

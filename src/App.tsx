@@ -57,6 +57,9 @@ const RaposaLunarPrivacyPolicyPage = lazy(() =>
 const RaposaLunarTermsOfServicePage = lazy(() =>
   import('./pages/RaposaLunarTermsOfServicePage').then((m) => ({ default: m.RaposaLunarTermsOfServicePage }))
 );
+const RaposaLunarDeleteAccountPage = lazy(() =>
+  import('./pages/RaposaLunarDeleteAccountPage').then((m) => ({ default: m.RaposaLunarDeleteAccountPage }))
+);
 const LegalCenterPage = lazy(() =>
   import('./pages/LegalCenterPage').then((m) => ({ default: m.LegalCenterPage }))
 );
@@ -1150,6 +1153,10 @@ export default function App() {
           {/* Aplicativo Raposa Lunar (Android / Google Play) */}
           <Route path="/privacidade-raposa-lunar" element={<RaposaLunarPrivacyPolicyPage />} />
           <Route path="/termos-de-servico-raposa-lunar" element={<RaposaLunarTermsOfServicePage />} />
+          <Route path="/excluir-conta-raposa-lunar" element={<RaposaLunarDeleteAccountPage />} />
+          <Route path="/raposa-lunar/excluir-conta" element={<RaposaLunarDeleteAccountPage />} />
+          <Route path="/raposa-lunar/delete-account" element={<RaposaLunarDeleteAccountPage />} />
+          <Route path="/raposa-lunar-excluir-conta" element={<RaposaLunarDeleteAccountPage />} />
 
           {/* Painel Administrativo (noindex) */}
           <Route path="/admin" element={<ProtectedAdminRoute />} />

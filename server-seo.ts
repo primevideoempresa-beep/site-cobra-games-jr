@@ -441,6 +441,18 @@ const STATIC_PUBLIC_PAGES: StaticPageSeo[] = [
     changefreq: 'monthly',
     pageType: 'WebPage',
   },
+  {
+    canonicalPath: '/excluir-conta-raposa-lunar',
+    aliases: ['/raposa-lunar/excluir-conta', '/raposa-lunar/delete-account', '/raposa-lunar-excluir-conta'],
+    title: 'Exclusão de Conta e Dados — Raposa Lunar | Cobra Games JR',
+    description:
+      'Página pública e permanente da Cobra Games JR para solicitação de exclusão de conta e dados pessoais do aplicativo Android Raposa Lunar, em conformidade com a LGPD e o Google Play.',
+    keywords:
+      'Exclusão de conta Raposa Lunar, deletar dados Raposa Lunar, Cobra Games JR excluir conta Android, com.cobragamesjr.raposalunar, LGPD Google Play',
+    priority: '0.6',
+    changefreq: 'monthly',
+    pageType: 'WebPage',
+  },
 ];
 
 export function getServerSiteUrl(): string {

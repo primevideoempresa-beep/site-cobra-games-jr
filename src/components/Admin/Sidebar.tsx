@@ -13,7 +13,8 @@ import {
   X,
   UserCog,
   FileText,
-  Scale
+  Scale,
+  Trash2
 } from 'lucide-react';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
@@ -35,6 +36,7 @@ const menuItems = [
   { id: 'manage_games', label: 'Gerenciar Jogos', icon: Gamepad2 },
   { id: 'manage_banners', label: 'Gerenciar Banners', icon: LayoutDashboard },
   { id: 'game_stats', label: 'Estatísticas dos Jogos', icon: BarChart3 },
+  { id: 'account_deletion', label: 'Exclusão de Contas', icon: Trash2 },
   { id: 'realtime', label: 'Acessos em Tempo Real', icon: Activity },
   { id: 'visitors', label: 'Visitantes', icon: Users },
   { id: 'activity', label: 'Eventos e Atividades', icon: History },

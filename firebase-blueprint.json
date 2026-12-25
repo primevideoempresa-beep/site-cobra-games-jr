@@ -281,7 +281,7 @@
             "outro"
           ]
         },
-        "scope": { "type": "string", "enum": ["portal_web", "sub_surf_app", "ambos"] },
+        "scope": { "type": "string", "enum": ["portal_web", "sub_surf_app", "raposa_lunar_app", "ambos"] },
         "fullName": { "type": "string", "maxLength": 120 },
         "email": { "type": "string", "maxLength": 160 },
         "visitorId": { "type": "string", "maxLength": 128 },
@@ -292,6 +292,77 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["protocol", "type", "scope", "fullName", "email", "details", "status", "createdAt"]
+    },
+    "AccountDeletionRequest": {
+      "title": "AccountDeletionRequest",
+      "description": "Account and personal data deletion request submitted for Raposa Lunar (Android) with admin identity verification and processing audit.",
+      "type": "object",
+      "properties": {
+        "protocol": { "type": "string", "minLength": 10, "maxLength": 40, "pattern": "^RL-DEL-[0-9]{8}-[A-Z0-9]{6}$" },
+        "app": { "type": "string", "enum": ["raposa_lunar"] },
+        "appName": { "type": "string", "maxLength": 60 },
+        "developer": { "type": "string", "maxLength": 60 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 5, "maxLength": 160, "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$" },
+        "playerUid": { "type": "string", "maxLength": 128 },
+        "additionalNotes": { "type": "string", "maxLength": 1000 },
+        "confirmedPermanentDeletion": { "type": "boolean" },
+        "sourceUrl": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["received", "verifying_identity", "in_progress", "completed", "rejected"] },
+        "verificationStatus": { "type": "string", "enum": ["pending_verification", "verified", "failed"] },
+        "slaDays": { "type": "integer" },
+        "verificationMethod": { "type": "string", "maxLength": 120 },
+        "verificationEvidence": { "type": "string", "maxLength": 500 },
+        "verifiedAt": { "type": "string", "maxLength": 40 },
+        "verifiedBy": { "type": "string", "maxLength": 120 },
+        "deletionChecklist": { "type": "object" },
+        "firestorePurgedCount": { "type": "integer" },
+        "firestorePurgedPaths": { "type": "array" },
+        "adminNotes": { "type": "string", "maxLength": 1500 },
+        "processedBy": { "type": "string", "maxLength": 120 },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "protocol",
+        "app",
+        "appName",
+        "developer",
+        "fullName",
+        "email",
+        "confirmedPermanentDeletion",
+        "status",
+        "verificationStatus",
+        "slaDays",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DeletionRequestStatus": {
+      "title": "DeletionRequestStatus",
+      "description": "Zero-PII public protocol status lookup record paired atomically with AccountDeletionRequest.",
+      "type": "object",
+      "properties": {
+        "protocol": { "type": "string", "minLength": 10, "maxLength": 40, "pattern": "^RL-DEL-[0-9]{8}-[A-Z0-9]{6}$" },
+        "app": { "type": "string", "enum": ["raposa_lunar"] },
+        "status": { "type": "string", "enum": ["received", "verifying_identity", "in_progress", "completed", "rejected"] },
+        "verificationStatus": { "type": "string", "enum": ["pending_verification", "verified", "failed"] },
+        "slaDays": { "type": "integer" },
+        "statusMessage": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "protocol",
+        "app",
+        "status",
+        "verificationStatus",
+        "slaDays",
+        "statusMessage",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -354,6 +425,14 @@
     "/privacy_requests/{requestId}": {
       "schema": "PrivacyRequest",
       "description": "LGPD data subject requests submitted by visitors and app users."
+    },
+    "/account_deletion_requests/{requestId}": {
+      "schema": "AccountDeletionRequest",
+      "description": "Private PII records for Raposa Lunar account deletion requests managed by verified administrators."
+    },
+    "/deletion_request_status/{protocol}": {
+      "schema": "DeletionRequestStatus",
+      "description": "Public zero-PII status lookup keyed by protocol for tracking Raposa Lunar account deletion progress."
     }
   }
 }
