@@ -1,14 +1,916 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neon Drift</title>
-    <style>
-        body { margin: 0; background: #000; color: #fff; display: flex; align-items: center; justify-content: center; height: 100vh; font-family: sans-serif; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <!-- Google AdSense -->
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6014151375770402" crossorigin="anonymous"></script>
+  <title>Neon Drift — Cyber Arcade Retro | Cobra Games Jr</title>
+  <meta name="description" content="Acelere e faça drift pelas pistas neon retro-futuristas em Neon Drift. Desvie do tráfego, colete bônus e alcance a pontuação máxima online grátis no navegador.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #080313;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      color: #fff;
+    }
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #080313;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* HUD Overlay */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px 18px;
+    }
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .hud-card {
+      background: rgba(14, 8, 32, 0.82);
+      border: 1px solid rgba(0, 243, 255, 0.35);
+      border-radius: 16px;
+      padding: 8px 14px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), inset 0 0 12px rgba(0, 243, 255, 0.1);
+      pointer-events: auto;
+    }
+    .hud-title {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: #00f3ff;
+      margin-bottom: 2px;
+    }
+    .hud-value {
+      font-family: 'Orbitron', monospace;
+      font-size: 22px;
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 0 10px rgba(0, 243, 255, 0.6);
+    }
+    .hud-sub {
+      font-size: 11px;
+      color: #ff007f;
+      font-weight: 700;
+    }
+    .controls-hint {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 10, 36, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 11px;
+      color: #e0e7ff;
+      letter-spacing: 0.5px;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    /* Mobile Touch Buttons */
+    .touch-controls {
+      position: absolute;
+      bottom: 16px;
+      left: 0;
+      width: 100%;
+      display: none;
+      justify-content: space-between;
+      padding: 0 20px;
+      pointer-events: auto;
+      z-index: 20;
+    }
+    @media (hover: none) and (pointer: coarse) {
+      .touch-controls {
+        display: flex;
+      }
+      .controls-hint {
+        bottom: 84px;
+      }
+    }
+    .touch-btn {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: rgba(255, 0, 128, 0.25);
+      border: 2px solid rgba(255, 0, 128, 0.6);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      font-weight: 900;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 0 16px rgba(255, 0, 128, 0.4);
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .touch-btn:active {
+      background: rgba(0, 243, 255, 0.5);
+      border-color: #00f3ff;
+      box-shadow: 0 0 24px rgba(0, 243, 255, 0.8);
+      transform: scale(0.95);
+    }
+    /* Sound Toggle Button */
+    .icon-btn {
+      background: rgba(14, 8, 32, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 12px;
+      width: 38px;
+      height: 38px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: #fff;
+      pointer-events: auto;
+      font-size: 16px;
+    }
+    /* Modals (Start & Game Over) */
+    .modal-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 2, 16, 0.88);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 20px;
+    }
+    .modal-card {
+      background: linear-gradient(145deg, #120926 0%, #1e0f3d 100%);
+      border: 2px solid #00f3ff;
+      border-radius: 28px;
+      padding: 32px 28px;
+      max-width: 420px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 0 40px rgba(0, 243, 255, 0.3), inset 0 0 20px rgba(255, 0, 128, 0.15);
+      animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.85); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    .modal-card h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 32px;
+      font-weight: 900;
+      color: #fff;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 6px;
+      background: linear-gradient(135deg, #00f3ff 0%, #ff007f 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 20px rgba(255, 0, 128, 0.5);
+    }
+    .modal-card p {
+      font-size: 13px;
+      color: #c4b5fd;
+      line-height: 1.6;
+      margin-bottom: 22px;
+    }
+    .stat-badge {
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid rgba(0, 243, 255, 0.3);
+      border-radius: 16px;
+      padding: 12px 18px;
+      margin-bottom: 22px;
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+    }
+    .stat-badge .col {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .btn-neon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 14px 20px;
+      background: linear-gradient(90deg, #ff007f, #9900ff);
+      border: none;
+      border-radius: 999px;
+      color: #fff;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      cursor: pointer;
+      box-shadow: 0 0 25px rgba(255, 0, 128, 0.6);
+      transition: all 0.2s ease;
+      text-transform: uppercase;
+    }
+    .btn-neon:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 35px rgba(0, 243, 255, 0.8);
+      background: linear-gradient(90deg, #00f3ff, #ff007f);
+    }
+    .btn-neon:active {
+      transform: scale(0.98);
+    }
+  </style>
 </head>
 <body>
-    <h1>Neon Drift - Placeholder</h1>
+  <div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- In-Game HUD -->
+    <div id="hud">
+      <div class="hud-top">
+        <div class="hud-card">
+          <div class="hud-title">Pontos</div>
+          <div class="hud-value" id="hudScore">0</div>
+          <div class="hud-sub" id="hudMultiplier">1x Multiplicador</div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="soundToggle" class="icon-btn" title="Ativar/Desativar Som" aria-label="Som">🔊</button>
+          <div class="hud-card" style="text-align:right;">
+            <div class="hud-title">Velocidade</div>
+            <div class="hud-value" id="hudSpeed" style="color:#ff007f;">120 <span style="font-size:12px;">KM/H</span></div>
+            <div class="hud-sub" id="hudShield">Escudo: 100%</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls-hint" id="controlsHint">
+        ◀ / ▶ ou A / D para mover • [ESPAÇO] Drift Boost
+      </div>
+
+      <!-- Mobile Touch Controls -->
+      <div class="touch-controls">
+        <button id="touchLeft" class="touch-btn" aria-label="Mover para esquerda">◀</button>
+        <button id="touchDrift" class="touch-btn" style="width:72px;height:72px;background:rgba(0,243,255,0.3);border-color:#00f3ff;font-size:12px;font-family:'Orbitron';" aria-label="Drift">DRIFT</button>
+        <button id="touchRight" class="touch-btn" aria-label="Mover para direita">▶</button>
+      </div>
+    </div>
+
+    <!-- Start / Tutorial Modal -->
+    <div id="startModal" class="modal-overlay">
+      <div class="modal-card">
+        <h1>Neon Drift</h1>
+        <p>Acelere pelas avenidas neon cyberpunk! Desvie do tráfego, ative o drift para contornar curvas e colete orbes de energia para pontuação máxima.</p>
+        <div class="stat-badge">
+          <div class="col">
+            <span style="font-size:10px;text-transform:uppercase;color:#94a3b8;font-weight:700;">Recorde Local</span>
+            <span id="startBestScore" style="font-family:'Orbitron';font-size:18px;font-weight:900;color:#00f3ff;">0</span>
+          </div>
+          <div class="col">
+            <span style="font-size:10px;text-transform:uppercase;color:#94a3b8;font-weight:700;">Dificuldade</span>
+            <span style="font-family:'Orbitron';font-size:16px;font-weight:900;color:#ff007f;">Arcade</span>
+          </div>
+        </div>
+        <button id="btnStartGame" class="btn-neon">Iniciar Corrida</button>
+      </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="gameOverModal" class="modal-overlay" style="display:none;">
+      <div class="modal-card">
+        <h1 style="background:linear-gradient(135deg, #ef4444 0%, #ff007f 100%);-webkit-background-clip:text;">Fim da Corrida</h1>
+        <p>Você colidiu na rodovia neon! Veja o seu desempenho final:</p>
+        <div class="stat-badge">
+          <div class="col">
+            <span style="font-size:10px;text-transform:uppercase;color:#94a3b8;font-weight:700;">Pontuação</span>
+            <span id="finalScore" style="font-family:'Orbitron';font-size:22px;font-weight:900;color:#00f3ff;">0</span>
+          </div>
+          <div class="col">
+            <span style="font-size:10px;text-transform:uppercase;color:#94a3b8;font-weight:700;">Melhor Recorde</span>
+            <span id="finalBest" style="font-family:'Orbitron';font-size:22px;font-weight:900;color:#ff007f;">0</span>
+          </div>
+        </div>
+        <button id="btnRestartGame" class="btn-neon">Jogar Novamente</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const hudScore = document.getElementById('hudScore');
+      const hudMultiplier = document.getElementById('hudMultiplier');
+      const hudSpeed = document.getElementById('hudSpeed');
+      const hudShield = document.getElementById('hudShield');
+      const startModal = document.getElementById('startModal');
+      const gameOverModal = document.getElementById('gameOverModal');
+      const startBestScore = document.getElementById('startBestScore');
+      const finalScore = document.getElementById('finalScore');
+      const finalBest = document.getElementById('finalBest');
+      const btnStartGame = document.getElementById('btnStartGame');
+      const btnRestartGame = document.getElementById('btnRestartGame');
+      const soundToggle = document.getElementById('soundToggle');
+
+      // Audio Synthesizer (Web Audio API)
+      let audioCtx = null;
+      let soundEnabled = true;
+
+      function initAudio() {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) audioCtx = new AudioContext();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      }
+
+      function playTone(freq, type = 'sine', duration = 0.15, vol = 0.1) {
+        if (!soundEnabled || !audioCtx) return;
+        try {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + duration);
+        } catch (e) {}
+      }
+
+      function playCrashSound() {
+        if (!soundEnabled || !audioCtx) return;
+        try {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(30, audioCtx.currentTime + 0.4);
+          gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.4);
+        } catch (e) {}
+      }
+
+      function playCoinSound() {
+        playTone(587, 'sine', 0.08, 0.12);
+        setTimeout(() => playTone(880, 'sine', 0.12, 0.15), 60);
+      }
+
+      soundToggle.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        soundToggle.textContent = soundEnabled ? '🔊' : '🔇';
+      });
+
+      // Resize canvas to match display size
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width;
+        canvas.height = height;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // Game State
+      let isPlaying = false;
+      let score = 0;
+      let distance = 0;
+      let multiplier = 1;
+      let speed = 140; // KM/H
+      let baseSpeed = 140;
+      let shield = 100;
+      let driftMode = false;
+      let driftTimer = 0;
+      let bestScore = 0;
+
+      try {
+        bestScore = parseInt(localStorage.getItem('neon_drift_best') || '0', 10);
+      } catch (e) {}
+      startBestScore.textContent = bestScore;
+
+      // Player car
+      const player = {
+        x: 0,
+        y: 0,
+        width: 44,
+        height: 74,
+        vx: 0,
+        tilt: 0,
+        color: '#00f3ff',
+      };
+
+      // Traffic obstacles and energy orbs
+      let obstacles = [];
+      let energyOrbs = [];
+      let particles = [];
+      let gridOffset = 0;
+
+      // Controls
+      const keys = { left: false, right: false, drift: false };
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+        if (e.code === 'Space') {
+          keys.drift = true;
+          e.preventDefault();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+        if (e.code === 'Space') keys.drift = false;
+      });
+
+      // Touch controls
+      const touchLeft = document.getElementById('touchLeft');
+      const touchRight = document.getElementById('touchRight');
+      const touchDrift = document.getElementById('touchDrift');
+
+      touchLeft.addEventListener('touchstart', (e) => { e.preventDefault(); keys.left = true; });
+      touchLeft.addEventListener('touchend', (e) => { e.preventDefault(); keys.left = false; });
+      touchRight.addEventListener('touchstart', (e) => { e.preventDefault(); keys.right = true; });
+      touchRight.addEventListener('touchend', (e) => { e.preventDefault(); keys.right = false; });
+      touchDrift.addEventListener('touchstart', (e) => { e.preventDefault(); keys.drift = true; });
+      touchDrift.addEventListener('touchend', (e) => { e.preventDefault(); keys.drift = false; });
+
+      function resetGame() {
+        score = 0;
+        distance = 0;
+        multiplier = 1;
+        speed = 140;
+        shield = 100;
+        obstacles = [];
+        energyOrbs = [];
+        particles = [];
+        player.x = width / 2;
+        player.y = height - 120;
+        player.vx = 0;
+        player.tilt = 0;
+        isPlaying = true;
+        hudScore.textContent = '0';
+        hudMultiplier.textContent = '1x Multiplicador';
+        hudShield.textContent = 'Escudo: 100%';
+        gameOverModal.style.display = 'none';
+        startModal.style.display = 'none';
+      }
+
+      btnStartGame.addEventListener('click', () => {
+        initAudio();
+        resetGame();
+      });
+
+      btnRestartGame.addEventListener('click', () => {
+        initAudio();
+        resetGame();
+      });
+
+      function gameOver() {
+        isPlaying = false;
+        playCrashSound();
+        if (score > bestScore) {
+          bestScore = Math.floor(score);
+          try {
+            localStorage.setItem('neon_drift_best', String(bestScore));
+          } catch (e) {}
+        }
+        finalScore.textContent = Math.floor(score);
+        finalBest.textContent = bestScore;
+        gameOverModal.style.display = 'flex';
+      }
+
+      // Spawning traffic and pickups
+      let spawnTimer = 0;
+      let orbTimer = 0;
+
+      function spawnObstacle() {
+        const roadWidth = Math.min(width * 0.85, 480);
+        const roadLeft = (width - roadWidth) / 2;
+        const lanes = 3;
+        const laneWidth = roadWidth / lanes;
+        const laneIndex = Math.floor(Math.random() * lanes);
+        const x = roadLeft + laneIndex * laneWidth + laneWidth / 2;
+        const colors = ['#ff007f', '#a855f7', '#f97316', '#eab308'];
+
+        obstacles.push({
+          x: x,
+          y: -100,
+          width: 42,
+          height: 68,
+          speed: speed * 0.35 + Math.random() * 20,
+          color: colors[Math.floor(Math.random() * colors.length)],
+        });
+      }
+
+      function spawnOrb() {
+        const roadWidth = Math.min(width * 0.85, 480);
+        const roadLeft = (width - roadWidth) / 2;
+        const x = roadLeft + 40 + Math.random() * (roadWidth - 80);
+
+        energyOrbs.push({
+          x: x,
+          y: -40,
+          radius: 12,
+          pulse: 0,
+        });
+      }
+
+      function addParticles(x, y, color, count = 8) {
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            x: x,
+            y: y,
+            vx: (Math.random() - 0.5) * 6,
+            vy: (Math.random() - 0.5) * 6 + 2,
+            radius: 2 + Math.random() * 3,
+            color: color,
+            alpha: 1,
+            life: 20 + Math.random() * 15,
+          });
+        }
+      }
+
+      // Main Loop
+      let lastTime = performance.now();
+
+      function gameLoop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.1);
+        lastTime = now;
+
+        update(dt);
+        render();
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      function update(dt) {
+        if (!isPlaying) return;
+
+        // Drift mechanic
+        driftMode = keys.drift;
+        if (driftMode) {
+          speed = Math.min(speed + 120 * dt, 240);
+          multiplier = 2.5;
+          hudMultiplier.textContent = '2.5x DRIFT BOOST!';
+          hudMultiplier.style.color = '#00f3ff';
+          addParticles(player.x - 14, player.y + 35, '#00f3ff', 2);
+          addParticles(player.x + 14, player.y + 35, '#ff007f', 2);
+        } else {
+          speed = Math.max(speed - 60 * dt, baseSpeed);
+          multiplier = 1.0;
+          hudMultiplier.textContent = '1x Multiplicador';
+          hudMultiplier.style.color = '#ff007f';
+        }
+
+        // Steer player
+        const steerSpeed = (driftMode ? 360 : 280);
+        if (keys.left) {
+          player.vx = -steerSpeed;
+          player.tilt = Math.max(player.tilt - 6 * dt, -0.35);
+        } else if (keys.right) {
+          player.vx = steerSpeed;
+          player.tilt = Math.min(player.tilt + 6 * dt, 0.35);
+        } else {
+          player.vx *= 0.85;
+          player.tilt *= 0.8;
+        }
+
+        player.x += player.vx * dt;
+
+        // Road boundaries
+        const roadWidth = Math.min(width * 0.85, 480);
+        const roadLeft = (width - roadWidth) / 2;
+        const minX = roadLeft + player.width / 2 + 10;
+        const maxX = roadLeft + roadWidth - player.width / 2 - 10;
+        if (player.x < minX) { player.x = minX; player.vx = 0; }
+        if (player.x > maxX) { player.x = maxX; player.vx = 0; }
+
+        // Increase score by distance
+        score += speed * dt * 0.5 * multiplier;
+        distance += speed * dt * 0.01;
+        hudScore.textContent = Math.floor(score);
+        hudSpeed.innerHTML = Math.floor(speed) + ' <span style="font-size:12px;">KM/H</span>';
+
+        // Grid speed animation
+        gridOffset = (gridOffset + speed * dt * 3) % 40;
+
+        // Spawn obstacles
+        spawnTimer += dt;
+        const spawnInterval = Math.max(1.8 - (distance * 0.005), 0.7);
+        if (spawnTimer > spawnInterval) {
+          spawnObstacle();
+          spawnTimer = 0;
+        }
+
+        // Spawn orbs
+        orbTimer += dt;
+        if (orbTimer > 1.2) {
+          spawnOrb();
+          orbTimer = 0;
+        }
+
+        // Update obstacles
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const obs = obstacles[i];
+          obs.y += (speed - obs.speed + 60) * dt * 3.5;
+
+          // Collision detection with player
+          const dx = Math.abs(player.x - obs.x);
+          const dy = Math.abs(player.y - obs.y);
+          if (dx < (player.width / 2 + obs.width / 2 - 8) && dy < (player.height / 2 + obs.height / 2 - 8)) {
+            shield -= 35;
+            addParticles(player.x, player.y, '#ff007f', 16);
+            playCrashSound();
+            obstacles.splice(i, 1);
+            if (shield <= 0) {
+              hudShield.textContent = 'Escudo: 0%';
+              gameOver();
+              return;
+            } else {
+              hudShield.textContent = 'Escudo: ' + Math.max(0, shield) + '%';
+            }
+            continue;
+          }
+
+          if (obs.y > height + 100) {
+            obstacles.splice(i, 1);
+          }
+        }
+
+        // Update orbs
+        for (let i = energyOrbs.length - 1; i >= 0; i--) {
+          const orb = energyOrbs[i];
+          orb.y += speed * dt * 3.5;
+          orb.pulse += dt * 5;
+
+          const dx = player.x - orb.x;
+          const dy = player.y - orb.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+
+          if (dist < player.width / 2 + orb.radius + 10) {
+            score += 150 * multiplier;
+            playCoinSound();
+            addParticles(orb.x, orb.y, '#00f3ff', 12);
+            energyOrbs.splice(i, 1);
+            continue;
+          }
+
+          if (orb.y > height + 60) {
+            energyOrbs.splice(i, 1);
+          }
+        }
+
+        // Update particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.alpha -= 1 / p.life;
+          if (p.alpha <= 0) {
+            particles.splice(i, 1);
+          }
+        }
+      }
+
+      function render() {
+        ctx.clearRect(0, 0, width, height);
+
+        // Sky gradient
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, height * 0.45);
+        skyGrad.addColorStop(0, '#04010a');
+        skyGrad.addColorStop(0.7, '#1b0933');
+        skyGrad.addColorStop(1, '#ff007f');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, width, height * 0.45);
+
+        // Synthwave Sun
+        const sunRadius = Math.min(width, height) * 0.16;
+        const sunX = width / 2;
+        const sunY = height * 0.35;
+        const sunGrad = ctx.createLinearGradient(sunX, sunY - sunRadius, sunX, sunY + sunRadius);
+        sunGrad.addColorStop(0, '#fffb00');
+        sunGrad.addColorStop(0.5, '#ff007f');
+        sunGrad.addColorStop(1, '#7900ff');
+
+        ctx.save();
+        ctx.fillStyle = sunGrad;
+        ctx.shadowColor = 'rgba(255, 0, 128, 0.8)';
+        ctx.shadowBlur = 40;
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Horizontal sun cut lines
+        ctx.fillStyle = '#080313';
+        for (let i = 0; i < 6; i++) {
+          const lineY = sunY + (i / 6) * sunRadius;
+          const lineH = 2 + i * 1.5;
+          ctx.fillRect(sunX - sunRadius, lineY, sunRadius * 2, lineH);
+        }
+        ctx.restore();
+
+        // Road / Ground 3D perspective
+        const roadTopY = height * 0.45;
+        const roadBottomY = height;
+        const roadWidthTop = Math.min(width * 0.85, 480) * 0.25;
+        const roadWidthBottom = Math.min(width * 0.85, 480);
+        const roadCenterX = width / 2;
+
+        // Ground side neon grid
+        ctx.save();
+        ctx.strokeStyle = 'rgba(120, 40, 200, 0.3)';
+        ctx.lineWidth = 1;
+        for (let y = roadTopY; y < height; y += 22) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(width, y);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Road surface
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(roadCenterX - roadWidthTop / 2, roadTopY);
+        ctx.lineTo(roadCenterX + roadWidthTop / 2, roadTopY);
+        ctx.lineTo(roadCenterX + roadWidthBottom / 2, roadBottomY);
+        ctx.lineTo(roadCenterX - roadWidthBottom / 2, roadBottomY);
+        ctx.closePath();
+        ctx.fillStyle = '#0c0618';
+        ctx.fill();
+
+        // Road glowing borders
+        ctx.strokeStyle = '#00f3ff';
+        ctx.lineWidth = 3;
+        ctx.shadowColor = '#00f3ff';
+        ctx.shadowBlur = 15;
+        ctx.beginPath();
+        ctx.moveTo(roadCenterX - roadWidthTop / 2, roadTopY);
+        ctx.lineTo(roadCenterX - roadWidthBottom / 2, roadBottomY);
+        ctx.moveTo(roadCenterX + roadWidthTop / 2, roadTopY);
+        ctx.lineTo(roadCenterX + roadWidthBottom / 2, roadBottomY);
+        ctx.stroke();
+
+        // Road dashed center line with moving offset
+        ctx.strokeStyle = 'rgba(255, 0, 128, 0.7)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([20, 20]);
+        ctx.lineDashOffset = -gridOffset;
+        ctx.beginPath();
+        ctx.moveTo(roadCenterX, roadTopY);
+        ctx.lineTo(roadCenterX, roadBottomY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Draw Energy Orbs
+        for (const orb of energyOrbs) {
+          ctx.save();
+          const r = orb.radius + Math.sin(orb.pulse) * 2;
+          ctx.fillStyle = '#00f3ff';
+          ctx.shadowColor = '#00f3ff';
+          ctx.shadowBlur = 20;
+          ctx.beginPath();
+          ctx.arc(orb.x, orb.y, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.arc(orb.x, orb.y, r * 0.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Draw Traffic Obstacles
+        for (const obs of obstacles) {
+          ctx.save();
+          ctx.translate(obs.x, obs.y);
+          ctx.fillStyle = obs.color;
+          ctx.shadowColor = obs.color;
+          ctx.shadowBlur = 18;
+
+          // Cyber car body
+          ctx.fillRect(-obs.width / 2, -obs.height / 2, obs.width, obs.height);
+
+          // Windshield
+          ctx.fillStyle = '#111';
+          ctx.fillRect(-obs.width / 2 + 4, -obs.height / 2 + 10, obs.width - 8, 16);
+
+          // Tail lights
+          ctx.fillStyle = '#ff0033';
+          ctx.shadowColor = '#ff0033';
+          ctx.shadowBlur = 12;
+          ctx.fillRect(-obs.width / 2 + 4, obs.height / 2 - 6, 8, 4);
+          ctx.fillRect(obs.width / 2 - 12, obs.height / 2 - 6, 8, 4);
+          ctx.restore();
+        }
+
+        // Draw Particles
+        for (const p of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.alpha);
+          ctx.fillStyle = p.color;
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Draw Player Car
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(player.tilt);
+
+        // Neon ground underglow
+        ctx.fillStyle = driftMode ? 'rgba(0, 243, 255, 0.6)' : 'rgba(255, 0, 128, 0.4)';
+        ctx.shadowColor = driftMode ? '#00f3ff' : '#ff007f';
+        ctx.shadowBlur = 25;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, player.width * 0.8, player.height * 0.7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Sports car body
+        ctx.fillStyle = '#120d24';
+        ctx.strokeStyle = driftMode ? '#00f3ff' : '#ff007f';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(-player.width / 2, -player.height / 2, player.width, player.height, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Neon roof strip
+        ctx.fillStyle = driftMode ? '#00f3ff' : '#ff007f';
+        ctx.fillRect(-2, -player.height / 2 + 8, 4, player.height - 20);
+
+        // Cockpit window
+        ctx.fillStyle = '#06020e';
+        ctx.strokeStyle = '#00f3ff';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(-player.width / 2 + 6, -player.height / 2 + 16, player.width - 12, 18);
+        ctx.strokeRect(-player.width / 2 + 6, -player.height / 2 + 16, player.width - 12, 18);
+
+        // Headlights (glowing forward)
+        ctx.fillStyle = '#00f3ff';
+        ctx.shadowColor = '#00f3ff';
+        ctx.shadowBlur = 15;
+        ctx.fillRect(-player.width / 2 + 4, -player.height / 2 + 2, 8, 4);
+        ctx.fillRect(player.width / 2 - 12, -player.height / 2 + 2, 8, 4);
+
+        // Tail brake neon
+        ctx.fillStyle = '#ff0055';
+        ctx.shadowColor = '#ff0055';
+        ctx.shadowBlur = 15;
+        ctx.fillRect(-player.width / 2 + 4, player.height / 2 - 4, player.width - 8, 3);
+
+        ctx.restore();
+      }
+
+      // Start loop
+      requestAnimationFrame(gameLoop);
+    })();
+  </script>
 </body>
 </html>

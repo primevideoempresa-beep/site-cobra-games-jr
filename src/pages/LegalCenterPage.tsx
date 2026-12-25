@@ -680,7 +680,7 @@ export function LegalCenterPage() {
                   onChange={(e) => setScope(e.target.value as PrivacyRequestScope)}
                   className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 >
-                  <option value="portal_web">Portal Web (cobra-games-jr.vercel.app)</option>
+                  <option value="portal_web">Portal Web (www.cobragamesjr.com.br)</option>
                   <option value="sub_surf_app">Aplicativo Android Sub Surf</option>
                   <option value="ambos">Portal Web e Aplicativo Sub Surf</option>
                 </select>

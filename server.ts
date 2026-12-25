@@ -253,7 +253,7 @@ ensurePrimaryAdmin();
 
 const isProd = process.env.NODE_ENV === 'production';
 const DEFAULT_ALLOWED_ORIGINS = [
-  'https://cobra-games-jr.vercel.app',
+  'https://www.cobragamesjr.com.br',
   'https://cobragamesjr.com',
   'https://www.cobragamesjr.com',
   'https://cobragamesjr.com.br',
@@ -340,6 +340,12 @@ const BLOCKED_INTERNAL_PATH_PATTERNS = [
 ];
 
 app.use((req, res, next) => {
+  const host = req.headers.host || '';
+  if (isProd && (host.includes('cobra-games-jr.vercel.app') || host === 'cobragamesjr.com.br' || host === 'cobragamesjr.com')) {
+    const targetUrl = `https://www.cobragamesjr.com.br${req.originalUrl}`;
+    return res.redirect(301, targetUrl);
+  }
+
   const normalizedPath = (req.path || '/').replace(/\/{2,}/g, '/');
   // In Vite dev mode, static JSON imports (`import cfg from '../../firebase-applet-config.json'`)
   // are requested by the browser as `/firebase-applet-config.json?import` and transformed into JS by Vite.
@@ -899,11 +905,31 @@ async function getServerCatalogGamesForSeo(): Promise<{
   }
 }
 
-// Technical SEO: Dynamic robots.txt and sitemap.xml (includes newly published games automatically)
+// Technical SEO: Dynamic robots.txt, sitemap.xml, ads.txt e app-ads.txt
 app.get('/robots.txt', (_req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
   return res.status(200).send(buildServerRobotsTxt());
+});
+
+app.get('/ads.txt', (_req, res) => {
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
+  const adsTxtPath = path.join(projectRoot, 'public', 'ads.txt');
+  if (fs.existsSync(adsTxtPath)) {
+    return res.status(200).send(fs.readFileSync(adsTxtPath, 'utf8'));
+  }
+  return res.status(200).send('google.com, pub-6014151375770402, DIRECT, f08c47fec0942fa0\n');
+});
+
+app.get('/app-ads.txt', (_req, res) => {
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
+  const appAdsTxtPath = path.join(projectRoot, 'public', 'app-ads.txt');
+  if (fs.existsSync(appAdsTxtPath)) {
+    return res.status(200).send(fs.readFileSync(appAdsTxtPath, 'utf8'));
+  }
+  return res.status(200).send('google.com, pub-6014151375770402, DIRECT, f08c47fec0942fa0\n');
 });
 
 app.get('/sitemap.xml', async (_req, res) => {

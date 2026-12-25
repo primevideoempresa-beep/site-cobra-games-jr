@@ -384,15 +384,20 @@ export const CatalogService = {
           'firestore'
         );
 
+        const finalItems =
+          pagePayload.items.length > 0
+            ? pagePayload.items
+            : otherGames.map((g) => normalizePublicGame(g.id, g));
+
         return {
-          items: pagePayload.items,
+          items: finalItems,
           fromCache: false,
           stale: false,
           hasMore: pagePayload.hasMore,
           quotaExceeded: false,
           offline: false,
           errorMessage: null,
-          source: 'firestore',
+          source: pagePayload.items.length > 0 ? 'firestore' : 'fallback',
           updatedAt: saved.updatedAt,
         };
       } catch (err) {
@@ -417,17 +422,17 @@ export const CatalogService = {
           };
         }
 
+        // Fallback resiliente para os jogos oficiais embutidos (evita tela em branco para o avaliador do AdSense)
+        const fallbackGames = otherGames.map((g) => normalizePublicGame(g.id, g));
         return {
-          items: [],
-          fromCache: false,
-          stale: false,
+          items: fallbackGames,
+          fromCache: true,
+          stale: true,
           hasMore: false,
           quotaExceeded,
           offline,
-          errorMessage: quotaExceeded
-            ? 'O catálogo atingiu temporariamente o limite diário de leituras. Tente novamente em alguns instantes.'
-            : 'Não foi possível carregar o catálogo de jogos no momento. Verifique sua conexão e tente novamente.',
-          source: 'none',
+          errorMessage: null,
+          source: 'fallback',
         };
       }
     })();

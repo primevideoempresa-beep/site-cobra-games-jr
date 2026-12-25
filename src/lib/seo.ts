@@ -2,7 +2,7 @@ import type { PublicGameItem } from '../services/catalogService';
 
 export const SITE_NAME = 'Cobra Games Jr';
 export const SITE_BRAND_UPPER = 'COBRA GAMES JR';
-export const DEFAULT_SITE_URL = 'https://cobra-games-jr.vercel.app';
+export const DEFAULT_SITE_URL = 'https://www.cobragamesjr.com.br';
 export const SITE_EMAIL = 'suportecobragamesjr@gmail.com';
 export const SITE_LANGUAGE = 'pt-BR';
 export const SITE_LOCALE = 'pt_BR';

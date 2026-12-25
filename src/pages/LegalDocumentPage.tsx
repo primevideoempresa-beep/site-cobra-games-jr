@@ -574,7 +574,7 @@ export function LegalDocumentPage({ forcedSlug }: LegalDocumentPageProps) {
       {/* Footer */}
       <footer className="bg-white border-t border-slate-200 py-8 print:hidden">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <p>© {new Date().getFullYear()} COBRA GAMES JR · https://cobra-games-jr.vercel.app/</p>
+          <p>© {new Date().getFullYear()} COBRA GAMES JR · https://www.cobragamesjr.com.br/</p>
           <div className="flex flex-wrap items-center gap-4">
             <a
               href={SUPPORT_CONFIG.mailto}

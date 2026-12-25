@@ -49,4 +49,4 @@ Allow: /
 Disallow: /admin
 Disallow: /api/
 
-Sitemap: https://cobra-games-jr.vercel.app/sitemap.xml
+Sitemap: https://www.cobragamesjr.com.br/sitemap.xml

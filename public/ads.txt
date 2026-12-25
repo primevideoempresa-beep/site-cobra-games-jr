@@ -1,0 +1,4 @@
+# Cobra Games Jr - Ads.txt
+# Declaração oficial para o Google AdSense
+google.com, pub-6014151375770402, DIRECT, f08c47fec0942fa0
+

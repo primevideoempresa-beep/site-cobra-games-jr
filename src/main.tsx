@@ -9,6 +9,41 @@ import './index.css';
 
 import { ErrorBoundary } from './components/ErrorBoundary';
 
+// Global chunk load / dynamic import error recovery
+if (typeof window !== 'undefined') {
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason?.message || String(event.reason || '');
+    if (
+      reason.includes('Failed to fetch dynamically imported module') ||
+      reason.includes('Importing a module script failed') ||
+      reason.includes('ChunkLoadError')
+    ) {
+      event.preventDefault();
+      const reloadedKey = 'cg_chunk_reload_attempted';
+      if (!sessionStorage.getItem(reloadedKey)) {
+        sessionStorage.setItem(reloadedKey, '1');
+        window.location.reload();
+      }
+    }
+  });
+
+  window.addEventListener('error', (event) => {
+    const message = event.message || '';
+    if (
+      message.includes('Failed to fetch dynamically imported module') ||
+      message.includes('Importing a module script failed') ||
+      message.includes('Loading chunk')
+    ) {
+      event.preventDefault();
+      const reloadedKey = 'cg_chunk_reload_attempted';
+      if (!sessionStorage.getItem(reloadedKey)) {
+        sessionStorage.setItem(reloadedKey, '1');
+        window.location.reload();
+      }
+    }
+  });
+}
+
 const Root = () => {
   useEffect(() => {
     console.info('[Cobra Games Jr Diagnostics] Root component mounted successfully. Verifying environment & external services...');

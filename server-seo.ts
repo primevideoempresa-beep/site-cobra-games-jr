@@ -27,7 +27,7 @@ export interface ServerRouteSeo {
   jsonLd?: Record<string, unknown>;
 }
 
-const DEFAULT_SITE_URL = 'https://cobra-games-jr.vercel.app';
+const DEFAULT_SITE_URL = 'https://www.cobragamesjr.com.br';
 const SITE_NAME = 'Cobra Games Jr';
 const SUPPORT_EMAIL = 'suportecobragamesjr@gmail.com';
 const DEFAULT_OG_IMAGE_PATH = '/og-image.jpg';
@@ -43,6 +43,46 @@ export const BUILTIN_FALLBACK_GAMES: ServerSeoGame[] = [
     image: '/assets/aistudio/icone_d2367d66.webp',
     playStoreUrl: 'https://play.google.com/store/apps/details?id=com.aistudio.cobrapromax.game',
     iframeUrl: '/cobra-pro-max.html',
+    active: true,
+  },
+  {
+    id: 'cobra-racing-3d',
+    title: 'Cobra Racing 3D — Pistas e Velocidade',
+    stats: 'Mais de 100 milhões de downloads',
+    category: 'Corrida',
+    isFeatured: true,
+    image: '/assets/aistudio/Cole__o_Ferrari_em_Render_3D_bf4a6098.png',
+    iframeUrl: '/cobraracing3d/index.html',
+    active: true,
+  },
+  {
+    id: 'turbo-rush',
+    title: 'Turbo Rush 3D — Supercars',
+    stats: 'Mais de 50 milhões de downloads',
+    category: 'Corrida',
+    isFeatured: true,
+    image: '/assets/aistudio/Turbo_Rush__Corrida_Urbana_ao_Entardecer_8d1f0ea0.png',
+    iframeUrl: '/turbo-rush.html',
+    active: true,
+  },
+  {
+    id: 'kled-3d',
+    title: 'Kled 3D — Cavaleiro da Batalha',
+    stats: 'Mais de 30 milhões de downloads',
+    category: 'Aventura',
+    isFeatured: false,
+    image: '/assets/aistudio/screenshot_1_3c8659f5.png',
+    iframeUrl: '/kled-3d.html',
+    active: true,
+  },
+  {
+    id: 'neon-drift',
+    title: 'Neon Drift — Cyber Arcade Retro',
+    stats: 'Mais de 25 milhões de downloads',
+    category: 'Arcade',
+    isFeatured: false,
+    image: '/assets/aistudio/Controle_Gamer_Azul_Neon_3D_83c94359.png',
+    iframeUrl: '/neon-drift.html',
     active: true,
   },
 ];
