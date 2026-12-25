@@ -237,14 +237,28 @@ const Navbar = () => {
   );
 };
 
+const openAdminPanelInNewTab = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+    return;
+  }
+  e.preventDefault();
+  window.open('/admin', '_blank', 'noopener,noreferrer');
+};
+
 const AdminButton = () => {
   const { isAdmin } = useAuth();
   if (!isAdmin) return null;
   return (
-    <Link to="/admin" className="flex items-center gap-2 text-orange-400 hover:text-orange-300 font-bold transition-colors">
+    <a
+      href="/admin"
+      target="_blank"
+      rel="nofollow noopener noreferrer"
+      onClick={openAdminPanelInNewTab}
+      className="flex items-center gap-2 text-orange-400 hover:text-orange-300 font-bold transition-colors"
+    >
       <ShieldCheck className="w-5 h-5" />
       <span>ADMIN</span>
-    </Link>
+    </a>
   );
 };
 
@@ -923,7 +937,17 @@ const ContactAndFooter = ({
                 <li><a href="#sobre" className="hover:text-blue-400 transition-colors inline-block py-1">Sobre o site</a></li>
                 <li><a href="#informacoes-do-site" className="hover:text-blue-400 transition-colors inline-block py-1">Informações do site</a></li>
                 <li><Link to="/contato" className="hover:text-blue-400 transition-colors inline-block py-1">Contatos</Link></li>
-                <li><Link to="/admin/login" rel="nofollow" className="hover:text-orange-400 transition-colors opacity-60 hover:opacity-100 inline-block py-1">Painel do Proprietário</Link></li>
+                <li>
+                  <a
+                    href="/admin"
+                    target="_blank"
+                    rel="nofollow noopener noreferrer"
+                    onClick={openAdminPanelInNewTab}
+                    className="hover:text-orange-400 transition-colors opacity-60 hover:opacity-100 inline-block py-1 cursor-pointer"
+                  >
+                    Painel do Proprietário
+                  </a>
+                </li>
               </ul>
             </div>
             <div>
