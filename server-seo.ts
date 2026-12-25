@@ -430,6 +430,17 @@ const STATIC_PUBLIC_PAGES: StaticPageSeo[] = [
     changefreq: 'monthly',
     pageType: 'WebPage',
   },
+  {
+    canonicalPath: '/termos-de-servico-raposa-lunar',
+    title: 'Termos de Serviço — Raposa Lunar | Cobra Games JR',
+    description:
+      'Termos de Serviço oficiais do aplicativo Android Raposa Lunar, da Cobra Games JR. Conheça as regras de uso, licença, propriedade intelectual, compras via Google Play e direitos do jogador.',
+    keywords:
+      'Termos de Serviço Raposa Lunar, Termos de Uso Raposa Lunar, Raposa Lunar Cobra Games JR, Raposa Lunar Android, Google Play',
+    priority: '0.5',
+    changefreq: 'monthly',
+    pageType: 'WebPage',
+  },
 ];
 
 export function getServerSiteUrl(): string {

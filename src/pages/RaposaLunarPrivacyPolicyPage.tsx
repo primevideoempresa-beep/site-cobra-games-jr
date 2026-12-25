@@ -743,6 +743,9 @@ export const RaposaLunarPrivacyPolicyPage: React.FC = () => {
             <Link to="/politica-de-privacidade" className="hover:text-sky-300 transition-colors">
               Política Geral
             </Link>
+            <Link to="/termos-de-servico-raposa-lunar" className="hover:text-sky-300 transition-colors">
+              Termos – Raposa Lunar
+            </Link>
             <Link to="/termos-de-uso" className="hover:text-sky-300 transition-colors">
               Termos de Uso
             </Link>

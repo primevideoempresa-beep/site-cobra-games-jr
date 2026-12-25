@@ -976,6 +976,36 @@ export const DEFAULT_LEGAL_DOCUMENTS: LegalDocument[] = [
         ]
       }
     ]
+  },
+  {
+    slug: 'termos-de-servico-raposa-lunar',
+    title: 'Termos de Serviço — Raposa Lunar',
+    shortTitle: 'Termos – Raposa Lunar',
+    category: 'apps_moveis',
+    version: '1.0.0',
+    publishedAt: '2026-12-25',
+    updatedAt: '2026-12-25',
+    summary:
+      'Termos de Serviço oficiais do aplicativo Android Raposa Lunar, da Cobra Games JR, estabelecendo licença de uso, conduta, compras via Google Play, propriedade intelectual e direitos do jogador.',
+    legalBasis: [
+      'Código de Defesa do Consumidor — Lei nº 8.078/1990',
+      'Marco Civil da Internet — Lei nº 12.965/2014',
+      'Políticas do Google Play'
+    ],
+    appliesTo: 'Aplicativo Android Raposa Lunar — Cobra Games JR',
+    routePath: '/termos-de-servico-raposa-lunar',
+    isExternalRoute: true,
+    lastChangeNote:
+      'Publicação oficial dos Termos de Serviço do aplicativo Android Raposa Lunar em /termos-de-servico-raposa-lunar.',
+    sections: [
+      {
+        id: 'resumo-termos-raposa-lunar',
+        title: '1. Acesso aos Termos de Serviço do Aplicativo Raposa Lunar',
+        paragraphs: [
+          'O aplicativo Android Raposa Lunar possui página pública dedicada de Termos de Serviço acessível em https://www.cobragamesjr.com.br/termos-de-servico-raposa-lunar, sem necessidade de login ou cadastro.'
+        ]
+      }
+    ]
   }
 ];
 
