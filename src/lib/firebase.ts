@@ -1,4 +1,4 @@
-import { initializeApp } from 'firebase/app';
+import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
@@ -13,7 +13,18 @@ import { getStorage } from 'firebase/storage';
 
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+if (!firebaseConfig.apiKey || !firebaseConfig.authDomain || !firebaseConfig.projectId) {
+  console.error('[Firebase] Configuração incompleta em firebase-applet-config.json (apiKey, authDomain ou projectId ausente).');
+}
+
+// Metadata pública segura (sem expor chaves/credenciais) para diagnósticos de domínio/autenticação
+export const firebaseAuthMeta = Object.freeze({
+  projectId: firebaseConfig.projectId || '',
+  authDomain: firebaseConfig.authDomain || '',
+});
+
+// Garante instância única do Firebase App (evita múltiplas inicializações)
+export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
 // Initialize Firestore with secured connection to named database
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -21,8 +32,9 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 // Initialize Firebase Storage safely with configured storageBucket
 export const storage = getStorage(app);
 
-// Initialize Auth with deterministic persistence chain (local -> session -> memory)
+// Initialize single Auth instance with Portuguese UI language and deterministic persistence chain
 export const auth = getAuth(app);
+auth.languageCode = 'pt-BR';
 
 export const authPersistenceReady: Promise<void> = (async () => {
   if (typeof window === 'undefined') return;
@@ -42,6 +54,8 @@ export const authPersistenceReady: Promise<void> = (async () => {
 })();
 
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope('email');
+googleProvider.addScope('profile');
 googleProvider.setCustomParameters({
   prompt: 'select_account'
 });

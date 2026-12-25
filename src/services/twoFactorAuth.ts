@@ -10,6 +10,8 @@ export interface TwoFactorConfig {
   usedBackupCodes: string[];
   updatedAt?: any;
   enabledAt?: any;
+  /** Flag somente em memória quando a leitura ao Firestore falhou e foi usado o cache booleano */
+  fromOfflineCache?: boolean;
 }
 
 
@@ -156,7 +158,13 @@ export async function getTwoFactorConfig(): Promise<TwoFactorConfig | null> {
     const cached = localStorage.getItem('cobra_2fa_status_only');
     if (cached) {
       const parsed = JSON.parse(cached);
-      return { enabled: !!parsed.enabled, secret: '', backupCodes: [], usedBackupCodes: [] };
+      return {
+        enabled: !!parsed.enabled,
+        secret: '',
+        backupCodes: [],
+        usedBackupCodes: [],
+        fromOfflineCache: true,
+      };
     }
   } catch {}
 
@@ -232,7 +240,13 @@ export async function consumeBackupCode(inputCode: string): Promise<boolean> {
 
   try {
     const config = await getTwoFactorConfig();
-    if (!config || !config.enabled || !config.backupCodes) return false;
+    if (!config || !config.enabled) return false;
+    if (config.fromOfflineCache) {
+      const err: any = new Error('Falha de comunicação com o Firebase ao consultar códigos de backup.');
+      err.code = 'unavailable';
+      throw err;
+    }
+    if (!config.backupCodes || config.backupCodes.length === 0) return false;
 
     const matchedIndex = config.backupCodes.findIndex((c) => {
       const normC = c.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
@@ -255,8 +269,17 @@ export async function consumeBackupCode(inputCode: string): Promise<boolean> {
     });
 
     return true;
-  } catch (err) {
-    console.error('[2FA] Erro ao consumir código de backup:', err);
+  } catch (err: any) {
+    console.error('[2FA] Erro ao consumir código de backup:', err?.code || 'unknown');
+    if (
+      err?.code === 'unavailable' ||
+      err?.code === 'network-request-failed' ||
+      err?.code === 'deadline-exceeded' ||
+      err?.code === 'permission-denied' ||
+      err?.code === 'resource-exhausted'
+    ) {
+      throw err;
+    }
     return false;
   }
 }

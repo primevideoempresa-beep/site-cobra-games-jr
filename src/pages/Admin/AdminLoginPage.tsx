@@ -141,18 +141,21 @@ export const AdminLoginPage = () => {
     setCodeError(null);
 
     try {
-      const result = await verify2FACode(code);
+      const result = await verify2FACode(code, { isBackupCode: useBackupMode });
       if (result.success) {
         navigate('/admin', { replace: true });
       } else {
-        setCodeError(result.error || 'Código incorreto. Tente novamente.');
+        setCodeError(
+          result.error ||
+            'Falha na autenticação de dois fatores: código incorreto. Tente novamente.'
+        );
         if (!useBackupMode) {
           setTwoFactorCode(['', '', '', '', '', '']);
           inputRefs.current[0]?.focus();
         }
       }
     } catch {
-      setCodeError('Falha na validação de segurança. Tente novamente.');
+      setCodeError('Falha na autenticação de dois fatores. Verifique sua conexão e tente novamente.');
     } finally {
       setIsVerifyingCode(false);
     }
@@ -461,7 +464,9 @@ export const AdminLoginPage = () => {
                 )}
               </button>
 
-              {canUseRedirectFallback && lastErrorCode === 'auth/popup-blocked' && (
+              {canUseRedirectFallback &&
+                (lastErrorCode === 'auth/popup-blocked' ||
+                  lastErrorCode === 'auth/operation-not-supported-in-this-environment') && (
                 <button
                   type="button"
                   onClick={handleRedirectFallback}

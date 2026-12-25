@@ -254,10 +254,10 @@ ensurePrimaryAdmin();
 const isProd = process.env.NODE_ENV === 'production';
 const DEFAULT_ALLOWED_ORIGINS = [
   'https://www.cobragamesjr.com.br',
-  'https://cobragamesjr.com',
-  'https://www.cobragamesjr.com',
   'https://cobragamesjr.com.br',
-  'https://www.cobragamesjr.com.br',
+  'https://www.cobragamesjr.com',
+  'https://cobragamesjr.com',
+  'https://cobra-games-jr.vercel.app',
 ];
 
 function getAllowedOrigins(): Set<string> {
@@ -358,10 +358,11 @@ app.use((req, res, next) => {
     return res.status(404).json({ error: 'Not found', code: 'NOT_FOUND' });
   }
 
-  // Enforce noindex HTTP headers for private administrative and API routes
+  // Enforce noindex HTTP headers and popup-compatible COOP for private administrative routes
   const lowerPath = normalizedPath.toLowerCase();
   if (lowerPath === '/admin' || lowerPath.startsWith('/admin/')) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   } else if (lowerPath === '/api' || lowerPath.startsWith('/api/')) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
   }

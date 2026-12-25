@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { 
   collection, 
+  doc,
   query, 
   where, 
   getCountFromServer,
@@ -414,13 +415,16 @@ export const AdminPage = () => {
       handleQuotaWarning(err);
     });
 
-    // Real-time authorized admins list
-    const unsubAdmins = onSnapshot(collection(db, 'authorized_admins'), (snap) => {
-      setAdminRecords(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    }, (err) => {
-      console.warn('[Admin] Erro ao monitorar administradores autorizados:', err);
-      handleQuotaWarning(err);
-    });
+    // Real-time authorized admin record (reads only current admin doc, honoring Firestore allow list: if false)
+    const adminEmail = user?.email?.trim().toLowerCase();
+    const unsubAdmins = adminEmail
+      ? onSnapshot(doc(db, 'authorized_admins', adminEmail), (snap) => {
+          setAdminRecords(snap.exists() ? [{ id: snap.id, ...snap.data() }] : []);
+        }, (err) => {
+          console.warn('[Admin] Erro ao monitorar registro administrativo:', err);
+          handleQuotaWarning(err);
+        })
+      : () => {};
 
     // Real-time contact messages list
     const qMessages = query(
@@ -446,7 +450,7 @@ export const AdminPage = () => {
       unsubAdmins();
       unsubMessages();
     };
-  }, [isAdmin]);
+  }, [isAdmin, user?.email]);
 
   const sortedVisitors = useMemo(() => {
     return [...visitorsList].sort((a, b) => (b.lastVisit?.seconds || 0) - (a.lastVisit?.seconds || 0));

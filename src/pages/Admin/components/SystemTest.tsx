@@ -111,15 +111,15 @@ export const SystemTest: React.FC = () => {
       updateStepStatus(1, 'loading');
       await new Promise(r => setTimeout(r, 400));
       const unauthApp = initializeApp(firebaseConfig, 'audit-unauth-' + Date.now());
-      const unauthDb = getFirestore(unauthApp, firebaseConfig.firestoreDatabaseId);
-
       let test1Passed = false;
       try {
+        const unauthDb = getFirestore(unauthApp, firebaseConfig.firestoreDatabaseId);
         await getDoc(doc(unauthDb, 'admin_security', '2fa'));
       } catch (err: any) {
-        if (err.code === 'permission-denied') test1Passed = true;
+        if (err?.code === 'permission-denied') test1Passed = true;
+      } finally {
+        await deleteApp(unauthApp).catch(() => {});
       }
-      await deleteApp(unauthApp);
 
       if (test1Passed) {
         updateStepStatus(1, 'success', 'Acesso rejeitado pelo servidor com PERMISSION_DENIED. Documentos administrativos protegidos.');
@@ -152,18 +152,18 @@ export const SystemTest: React.FC = () => {
       // -------------------------------------------------------------
       updateStepStatus(3, 'loading');
       const secondaryApp = initializeApp(firebaseConfig, 'audit-write-' + Date.now());
-      const secondaryDb = getFirestore(secondaryApp, firebaseConfig.firestoreDatabaseId);
-
       let writeBlocked = false;
       try {
+        const secondaryDb = getFirestore(secondaryApp, firebaseConfig.firestoreDatabaseId);
         await addDoc(collection(secondaryDb, 'games'), {
           title: 'Tentativa Não Autorizada',
           category: 'Teste'
         });
       } catch (err: any) {
-        if (err.code === 'permission-denied') writeBlocked = true;
+        if (err?.code === 'permission-denied') writeBlocked = true;
+      } finally {
+        await deleteApp(secondaryApp).catch(() => {});
       }
-      await deleteApp(secondaryApp);
 
       if (writeBlocked) {
         updateStepStatus(3, 'success', 'Tentativa de escrita não autorizada no catálogo bloqueada com PERMISSION_DENIED.');
