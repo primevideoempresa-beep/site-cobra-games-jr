@@ -7,7 +7,7 @@ import {
   browserSessionPersistence,
   inMemoryPersistence
 } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import { isSupported, getMessaging, getToken, onMessage } from 'firebase/messaging';
 import { getStorage } from 'firebase/storage';
 
@@ -21,6 +21,8 @@ if (!firebaseConfig.apiKey || !firebaseConfig.authDomain || !firebaseConfig.proj
 export const firebaseAuthMeta = Object.freeze({
   projectId: firebaseConfig.projectId || '',
   authDomain: firebaseConfig.authDomain || '',
+  firestoreDatabaseId: firebaseConfig.firestoreDatabaseId || '(default)',
+  storageBucket: firebaseConfig.storageBucket || '',
 });
 
 // Garante instância única do Firebase App (evita múltiplas inicializações)
@@ -28,6 +30,19 @@ export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfi
 
 // Initialize Firestore with secured connection to named database
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+// Non-blocking startup connectivity verification
+async function testConnection() {
+  if (typeof window === 'undefined') return;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('[Firebase] Não foi possível conectar ao Firestore (cliente offline ou configuração incorreta).');
+    }
+  }
+}
+testConnection();
 
 // Initialize Firebase Storage safely with configured storageBucket
 export const storage = getStorage(app);

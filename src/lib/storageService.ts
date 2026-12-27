@@ -1,4 +1,12 @@
-import { ref, uploadBytes, uploadBytesResumable, getDownloadURL, getMetadata } from 'firebase/storage';
+import {
+  ref,
+  uploadBytes,
+  uploadBytesResumable,
+  getDownloadURL,
+  getMetadata,
+  deleteObject,
+  listAll,
+} from 'firebase/storage';
 import JSZip from 'jszip';
 import { storage, auth } from './firebase';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -47,8 +55,32 @@ export interface UploadProgress {
   percent: number;
   percentage?: number;
   phase: string;
+  stage?: 'initializing' | 'uploading' | 'verifying' | 'processing' | 'done';
   chunkIndex?: number;
   totalChunks?: number;
+}
+
+export interface StorageAssetItem {
+  name: string;
+  fullPath: string;
+  folder: 'covers' | 'banners' | 'games' | 'other';
+  size: number;
+  contentType: string;
+  updated: string;
+  downloadUrl: string;
+  customMetadata?: Record<string, string>;
+}
+
+export interface ExclusiveStorageAnalysis {
+  exclusive: Array<{ url: string; path: string }>;
+  shared: Array<{ url: string; path: string }>;
+}
+
+export interface SafeStorageDeleteSummary {
+  deletedPaths: string[];
+  skippedSharedPaths: string[];
+  notFoundPaths: string[];
+  failedPaths: Array<{ path: string; error: string }>;
 }
 
 export const MAX_IMAGE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
@@ -573,6 +605,7 @@ export async function uploadGameZipResumableToStorage(
             totalBytes: snapshot.totalBytes,
             percent,
             percentage: percent,
+            stage: 'uploading',
             phase: `Enviando para Firebase Storage (${percent}%)...`,
           });
         },
@@ -639,6 +672,7 @@ export async function uploadGameZipResumableToBackend(
     totalBytes: file.size,
     percent: 0,
     percentage: 0,
+    stage: 'initializing',
     phase: 'Inicializando upload em partes...',
   });
 
@@ -701,6 +735,7 @@ export async function uploadGameZipResumableToBackend(
             totalBytes: file.size,
             percent,
             percentage: percent,
+            stage: 'uploading',
             chunkIndex,
             totalChunks,
             phase: `Enviando parte ${chunkIndex + 1} de ${totalChunks} (${percent}%)...`,
@@ -726,6 +761,7 @@ export async function uploadGameZipResumableToBackend(
     totalBytes: file.size,
     percent: 99,
     percentage: 99,
+    stage: 'processing',
     phase: 'Processando e extraindo jogo no servidor...',
   });
 
@@ -749,6 +785,7 @@ export async function uploadGameZipResumableToBackend(
     totalBytes: file.size,
     percent: 100,
     percentage: 100,
+    stage: 'done',
     phase: 'Publicado com sucesso!',
   });
 
@@ -787,6 +824,7 @@ export async function uploadGameZipUnified(
         totalBytes: file.size,
         percent: 99,
         percentage: 99,
+        stage: 'processing',
         phase: 'Processando e extraindo jogo no servidor...',
       });
 
@@ -813,6 +851,7 @@ export async function uploadGameZipUnified(
           totalBytes: file.size,
           percent: 100,
           percentage: 100,
+          stage: 'done',
           phase: 'Publicado com sucesso via Firebase Storage!',
         });
         return processData;
@@ -834,6 +873,250 @@ export async function uploadGameZipToStorage(
   title: string
 ): Promise<GameZipUploadResult> {
   return uploadGameZipResumableToStorage(file, title);
+}
+
+/**
+ * Extracts a Firebase Storage object path (e.g. "covers/game-123.webp") from a download URL,
+ * gs:// URI, or direct Storage path belonging to this project's bucket.
+ * Returns null for external URLs, data: URLs, or local public assets (/assets/...).
+ */
+export function extractStoragePathFromUrl(urlOrPath: string | undefined | null): string | null {
+  const raw = String(urlOrPath || '').trim();
+  if (!raw || raw.startsWith('data:') || raw.startsWith('blob:')) {
+    return null;
+  }
+
+  const configuredBucket = (
+    storage.app.options.storageBucket ||
+    firebaseConfig.storageBucket ||
+    `${firebaseConfig.projectId}.firebasestorage.app`
+  ).toLowerCase();
+
+  const knownBuckets = new Set<string>([
+    configuredBucket,
+    `${firebaseConfig.projectId}.firebasestorage.app`.toLowerCase(),
+    `${firebaseConfig.projectId}.appspot.com`.toLowerCase(),
+  ]);
+
+  // Direct relative storage paths (never starting with '/')
+  if (/^(covers|banners|games|uploads)\/[^\s]+$/i.test(raw)) {
+    return raw.replace(/^\/+/, '');
+  }
+
+  // gs://bucket/path
+  const gsMatch = raw.match(/^gs:\/\/([^/]+)\/(.+)$/i);
+  if (gsMatch) {
+    const bucket = gsMatch[1].toLowerCase();
+    if (knownBuckets.has(bucket)) {
+      return decodeURIComponent(gsMatch[2]).replace(/^\/+/, '');
+    }
+    return null;
+  }
+
+  try {
+    const parsed = new URL(raw);
+
+    // https://firebasestorage.googleapis.com/v0/b/<bucket>/o/<encodedPath>?alt=media...
+    if (parsed.hostname.toLowerCase() === 'firebasestorage.googleapis.com') {
+      const match = parsed.pathname.match(/^\/v0\/b\/([^/]+)\/o\/(.+)$/);
+      if (match) {
+        const bucket = decodeURIComponent(match[1]).toLowerCase();
+        if (knownBuckets.has(bucket)) {
+          return decodeURIComponent(match[2]).replace(/^\/+/, '');
+        }
+      }
+      return null;
+    }
+
+    // https://storage.googleapis.com/<bucket>/<path>
+    if (parsed.hostname.toLowerCase() === 'storage.googleapis.com') {
+      const parts = parsed.pathname.replace(/^\/+/, '').split('/');
+      if (parts.length >= 2 && knownBuckets.has(parts[0].toLowerCase())) {
+        return decodeURIComponent(parts.slice(1).join('/')).replace(/^\/+/, '');
+      }
+      return null;
+    }
+
+    // https://<bucket>.storage.googleapis.com/<path>
+    const subBucket = parsed.hostname.toLowerCase().replace(/\.storage\.googleapis\.com$/, '');
+    if (parsed.hostname.toLowerCase().endsWith('.storage.googleapis.com') && knownBuckets.has(subBucket)) {
+      const path = decodeURIComponent(parsed.pathname.replace(/^\/+/, ''));
+      return path || null;
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
+/**
+ * Analyzes candidate Storage URLs from an item being deleted against ALL other items
+ * (other games, banners, etc.) to guarantee that shared Storage files are NEVER deleted.
+ */
+export function findExclusiveStoragePaths(
+  candidateUrls: string[],
+  otherUsedUrls: string[]
+): ExclusiveStorageAnalysis {
+  const otherPathSet = new Set<string>();
+  const otherRawUrlSet = new Set<string>();
+
+  for (const url of otherUsedUrls) {
+    const clean = String(url || '').trim();
+    if (!clean) continue;
+    otherRawUrlSet.add(clean);
+    const extracted = extractStoragePathFromUrl(clean);
+    if (extracted) {
+      otherPathSet.add(extracted);
+    }
+  }
+
+  const seenPaths = new Set<string>();
+  const exclusive: Array<{ url: string; path: string }> = [];
+  const shared: Array<{ url: string; path: string }> = [];
+
+  for (const url of candidateUrls) {
+    const clean = String(url || '').trim();
+    if (!clean) continue;
+    const path = extractStoragePathFromUrl(clean);
+    if (!path || seenPaths.has(path)) continue;
+    seenPaths.add(path);
+
+    if (otherPathSet.has(path) || otherRawUrlSet.has(clean)) {
+      shared.push({ url: clean, path });
+    } else {
+      exclusive.push({ url: clean, path });
+    }
+  }
+
+  return { exclusive, shared };
+}
+
+/**
+ * Deletes a single Firebase Storage object by its storage path.
+ */
+export async function deleteStorageObjectByPath(
+  storagePath: string
+): Promise<{ deleted: boolean; notFound?: boolean; error?: string }> {
+  const cleanPath = String(storagePath || '').replace(/^\/+/, '').trim();
+  if (!cleanPath) {
+    return { deleted: false, error: 'Caminho de arquivo inválido.' };
+  }
+
+  try {
+    const objectRef = ref(storage, cleanPath);
+    await deleteObject(objectRef);
+    return { deleted: true };
+  } catch (err: any) {
+    if (err?.code === 'storage/object-not-found') {
+      return { deleted: false, notFound: true };
+    }
+    return {
+      deleted: false,
+      error: err?.message || 'Erro ao excluir arquivo no Firebase Storage.',
+    };
+  }
+}
+
+/**
+ * Safely deletes ONLY Firebase Storage files that belong exclusively to the deleted game/banner.
+ * Shared files referenced by any other game or banner are preserved automatically.
+ */
+export async function deleteExclusiveGameStorageFiles(
+  candidateUrls: string[],
+  otherUsedUrls: string[]
+): Promise<SafeStorageDeleteSummary> {
+  const analysis = findExclusiveStoragePaths(candidateUrls, otherUsedUrls);
+  const summary: SafeStorageDeleteSummary = {
+    deletedPaths: [],
+    skippedSharedPaths: analysis.shared.map((item) => item.path),
+    notFoundPaths: [],
+    failedPaths: [],
+  };
+
+  for (const item of analysis.exclusive) {
+    const result = await deleteStorageObjectByPath(item.path);
+    if (result.deleted) {
+      summary.deletedPaths.push(item.path);
+    } else if (result.notFound) {
+      summary.notFoundPaths.push(item.path);
+    } else if (result.error) {
+      summary.failedPaths.push({ path: item.path, error: result.error });
+    }
+  }
+
+  return summary;
+}
+
+/**
+ * Lists stored media and game package assets across Firebase Storage folders (covers, banners, games).
+ */
+export async function listStorageAssets(
+  folders: Array<'covers' | 'banners' | 'games'> = ['covers', 'banners', 'games']
+): Promise<{
+  items: StorageAssetItem[];
+  unavailable: boolean;
+  error?: string;
+}> {
+  const results: StorageAssetItem[] = [];
+
+  try {
+    for (const folder of folders) {
+      const folderRef = ref(storage, folder);
+      try {
+        const listed = await listAll(folderRef);
+        const batch = await Promise.all(
+          listed.items.slice(0, 120).map(async (itemRef) => {
+            try {
+              const [meta, downloadUrl] = await Promise.all([
+                getMetadata(itemRef),
+                getDownloadURL(itemRef),
+              ]);
+              return {
+                name: itemRef.name,
+                fullPath: itemRef.fullPath,
+                folder,
+                size: meta.size || 0,
+                contentType: meta.contentType || 'application/octet-stream',
+                updated: meta.updated || meta.timeCreated || '',
+                downloadUrl,
+                customMetadata: meta.customMetadata,
+              } as StorageAssetItem;
+            } catch {
+              return null;
+            }
+          })
+        );
+        for (const entry of batch) {
+          if (entry) results.push(entry);
+        }
+      } catch (folderErr: any) {
+        if (isBucketUnavailableError(folderErr)) {
+          return {
+            items: [],
+            unavailable: true,
+            error: 'Bucket do Firebase Storage indisponível ou não ativado no projeto.',
+          };
+        }
+        if (isStoragePermissionError(folderErr)) {
+          return {
+            items: [],
+            unavailable: false,
+            error: 'Sem permissão para listar arquivos no Firebase Storage.',
+          };
+        }
+      }
+    }
+
+    results.sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
+    return { items: results, unavailable: false };
+  } catch (err: any) {
+    return {
+      items: [],
+      unavailable: isBucketUnavailableError(err),
+      error: err?.message || 'Erro ao listar arquivos do Firebase Storage.',
+    };
+  }
 }
 
 function readAsDataUrl(file: File): Promise<string> {

@@ -108,6 +108,8 @@
         "category": { "type": "string", "maxLength": 60 },
         "image": { "type": "string", "maxLength": 950000 },
         "icon": { "type": "string", "maxLength": 950000 },
+        "bannerUrl": { "type": "string", "maxLength": 950000 },
+        "gameFileUrl": { "type": "string", "maxLength": 1000 },
         "isFeatured": { "type": "boolean" },
         "active": { "type": "boolean" },
         "playStoreUrl": { "type": "string", "maxLength": 500 },
@@ -122,6 +124,41 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "category"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "A managed catalog category for organizing games.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 60 },
+        "slug": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "color": { "type": "string", "maxLength": 40 },
+        "order": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "General site configuration managed by administrators.",
+      "type": "object",
+      "properties": {
+        "siteName": { "type": "string", "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 240 },
+        "officialDomain": { "type": "string", "maxLength": 200 },
+        "supportEmail": { "type": "string", "maxLength": 160 },
+        "defaultSeoDescription": { "type": "string", "maxLength": 400 },
+        "announcementEnabled": { "type": "boolean" },
+        "announcementText": { "type": "string", "maxLength": 300 },
+        "defaultGameDisplayMode": { "type": "string", "maxLength": 40 },
+        "maintenanceBannerEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["siteName", "officialDomain"]
     },
     "Banner": {
       "title": "Banner",
@@ -394,9 +431,17 @@
       "schema": "Game",
       "description": "Catalog of games."
     },
+    "/categories/{categoryId}": {
+      "schema": "Category",
+      "description": "Managed game categories."
+    },
     "/banners/{bannerId}": {
       "schema": "Banner",
       "description": "Promotional banners."
+    },
+    "/site_settings/{settingId}": {
+      "schema": "SiteSettings",
+      "description": "General site configuration and preferences."
     },
     "/system_logs/{logId}": {
       "schema": "SystemLog",

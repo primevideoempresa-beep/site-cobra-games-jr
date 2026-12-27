@@ -1159,8 +1159,9 @@ export default function App() {
           <Route path="/raposa-lunar-excluir-conta" element={<RaposaLunarDeleteAccountPage />} />
 
           {/* Painel Administrativo (noindex) */}
-          <Route path="/admin" element={<ProtectedAdminRoute />} />
           <Route path="/admin/login" element={<AdminLoginPage />} />
+          <Route path="/admin" element={<ProtectedAdminRoute />} />
+          <Route path="/admin/*" element={<ProtectedAdminRoute />} />
 
           {/* Página 404 Personalizada (sem Soft 404) */}
           <Route path="*" element={<NotFoundPage />} />

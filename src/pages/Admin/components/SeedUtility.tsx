@@ -125,24 +125,24 @@ export const SeedUtility = () => {
   };
 
   return (
-    <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-8 max-w-2xl">
+    <div className="bg-[#0b1326] border border-slate-800 rounded-3xl p-8 max-w-2xl">
       <div className="flex items-center gap-4 mb-6">
-        <div className="p-3 bg-zinc-800 rounded-2xl text-orange-500">
+        <div className="p-3 bg-slate-800 rounded-2xl text-cyan-400">
           <Database className="w-6 h-6" />
         </div>
         <div>
           <h3 className="text-xl font-bold text-white">Migração de Dados</h3>
-          <p className="text-zinc-500 text-sm">Sincronize os dados estáticos iniciais com o banco de dados Firestore.</p>
+          <p className="text-slate-500 text-sm">Sincronize os dados estáticos iniciais com o banco de dados Firestore.</p>
         </div>
       </div>
 
-      <div className="bg-zinc-800/50 rounded-2xl p-6 border border-zinc-700/50 mb-8">
-        <h4 className="text-sm font-bold text-zinc-300 mb-2 flex items-center gap-2">
-          <Download className="w-4 h-4 text-orange-500" />
+      <div className="bg-slate-800/50 rounded-2xl p-6 border border-slate-700/50 mb-8">
+        <h4 className="text-sm font-bold text-slate-300 mb-2 flex items-center gap-2">
+          <Download className="w-4 h-4 text-cyan-400" />
           O que será migrado?
         </h4>
-        <ul className="text-xs text-zinc-500 space-y-2 list-disc list-inside">
-          <li>Todos os jogos definidos em <code className="text-orange-400/80 font-mono">src/data.ts</code></li>
+        <ul className="text-xs text-slate-500 space-y-2 list-disc list-inside">
+          <li>Todos os jogos definidos em <code className="text-cyan-400/80 font-mono">src/data.ts</code></li>
           <li>Os 3 banners principais do carrossel inicial</li>
           <li>Metadados, URLs e categorias associadas</li>
         </ul>
@@ -170,14 +170,14 @@ export const SeedUtility = () => {
               type="button"
               onClick={executeSeedData}
               disabled={isSeeding}
-              className="flex-1 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white font-black py-3 rounded-xl transition-all"
+              className="flex-1 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-black py-3 rounded-xl transition-all"
             >
               Confirmar Sincronização
             </button>
             <button
               type="button"
               onClick={() => setConfirmStep(null)}
-              className="px-6 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold py-3 rounded-xl transition-all"
+              className="px-6 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-3 rounded-xl transition-all"
             >
               Cancelar
             </button>
@@ -204,7 +204,7 @@ export const SeedUtility = () => {
         </button>
       )}
 
-      <p className="text-[10px] text-zinc-600 mt-4 text-center leading-relaxed">
+      <p className="text-[10px] text-slate-600 mt-4 text-center leading-relaxed">
         AVISO: Execute esta ação apenas uma vez para popular o banco inicial.<br />
         Após a migração, o sistema passará a ler os dados diretamente do Firestore.
       </p>

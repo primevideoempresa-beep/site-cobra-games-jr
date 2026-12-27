@@ -292,18 +292,18 @@ export const SystemTest: React.FC = () => {
 
   return (
     <div className="space-y-8">
-      <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6 sm:p-8">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-8 pb-6 border-b border-zinc-800">
+      <div className="bg-[#0b1326] border border-slate-800 rounded-3xl p-6 sm:p-8">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6 mb-8 pb-6 border-b border-slate-800">
           <div>
             <div className="flex items-center gap-2.5 mb-1">
-              <span className="p-2 bg-orange-500/10 rounded-xl text-orange-400 border border-orange-500/20">
+              <span className="p-2 bg-blue-600/10 rounded-xl text-cyan-400 border border-cyan-500/20">
                 <ShieldCheck className="w-6 h-6" />
               </span>
               <h3 className="text-2xl font-black text-white tracking-tight">
                 Auditoria de Segurança — 10 Requisitos Técnicos
               </h3>
             </div>
-            <p className="text-zinc-400 text-sm mt-1 max-w-2xl leading-relaxed">
+            <p className="text-slate-400 text-sm mt-1 max-w-2xl leading-relaxed">
               Execução automatizada de testes reais e independentes para verificar as defesas contra invasão, força bruta, bypass de 2FA e vazamento de credenciais.
             </p>
           </div>
@@ -313,7 +313,7 @@ export const SystemTest: React.FC = () => {
               type="button"
               onClick={runFullAudit}
               disabled={isRunning}
-              className="w-full md:w-auto bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white px-7 py-3.5 rounded-2xl font-black flex items-center justify-center gap-2.5 transition-all shadow-lg shadow-orange-500/20 active:scale-95 text-sm cursor-pointer"
+              className="w-full md:w-auto bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white px-7 py-3.5 rounded-2xl font-black flex items-center justify-center gap-2.5 transition-all shadow-lg shadow-blue-900/20 active:scale-95 text-sm cursor-pointer"
             >
               <span key={isRunning ? 'running-icon' : 'idle-icon'} className="inline-flex items-center">
                 {isRunning ? <Loader2 className="w-5 h-5 animate-spin" /> : <Play className="w-5 h-5 fill-current" />}
@@ -326,8 +326,8 @@ export const SystemTest: React.FC = () => {
         {/* Status Scoreboard */}
         {(passedCount > 0 || errorCount > 0) && (
           <div className="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="bg-zinc-800/40 border border-zinc-800 rounded-2xl p-4 flex items-center justify-between">
-              <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider">Testes Executados</span>
+            <div className="bg-slate-800/40 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
+              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Testes Executados</span>
               <span className="text-xl font-black text-white">{steps.filter(s => s.status !== 'pending').length} / 10</span>
             </div>
             <div className="bg-emerald-500/10 border border-emerald-500/20 rounded-2xl p-4 flex items-center justify-between">
@@ -335,12 +335,12 @@ export const SystemTest: React.FC = () => {
               <span className="text-xl font-black text-emerald-400">{passedCount}</span>
             </div>
             <div className={`border rounded-2xl p-4 flex items-center justify-between ${
-              errorCount > 0 ? 'bg-red-500/10 border-red-500/20' : 'bg-zinc-800/40 border-zinc-800'
+              errorCount > 0 ? 'bg-red-500/10 border-red-500/20' : 'bg-slate-800/40 border-slate-800'
             }`}>
-              <span className={`text-xs font-bold uppercase tracking-wider ${errorCount > 0 ? 'text-red-400' : 'text-zinc-500'}`}>
+              <span className={`text-xs font-bold uppercase tracking-wider ${errorCount > 0 ? 'text-red-400' : 'text-slate-500'}`}>
                 Reprovados
               </span>
-              <span className={`text-xl font-black ${errorCount > 0 ? 'text-red-400' : 'text-zinc-500'}`}>
+              <span className={`text-xl font-black ${errorCount > 0 ? 'text-red-400' : 'text-slate-500'}`}>
                 {errorCount}
               </span>
             </div>
@@ -358,14 +358,14 @@ export const SystemTest: React.FC = () => {
                   : step.status === 'error'
                   ? 'bg-red-500/5 border-red-500/20'
                   : step.status === 'loading'
-                  ? 'bg-orange-500/5 border-orange-500/20'
-                  : 'bg-zinc-800/30 border-zinc-800'
+                  ? 'bg-blue-600/5 border-cyan-500/20'
+                  : 'bg-slate-800/30 border-slate-800'
               }`}
             >
               <div className="flex items-start gap-4">
-                <div className="w-8 h-8 rounded-xl bg-zinc-800 flex items-center justify-center text-xs font-mono font-black text-zinc-400 shrink-0 mt-0.5">
+                <div className="w-8 h-8 rounded-xl bg-slate-800 flex items-center justify-center text-xs font-mono font-black text-slate-400 shrink-0 mt-0.5">
                   {step.status === 'loading' ? (
-                    <Loader2 className="w-4 h-4 text-orange-400 animate-spin" />
+                    <Loader2 className="w-4 h-4 text-cyan-400 animate-spin" />
                   ) : step.status === 'success' ? (
                     <CheckCircle2 className="w-5 h-5 text-emerald-400" />
                   ) : step.status === 'error' ? (
@@ -391,13 +391,13 @@ export const SystemTest: React.FC = () => {
                       </span>
                     )}
                     {step.status === 'pending' && (
-                      <span className="text-[10px] font-black uppercase tracking-wider text-zinc-600">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-slate-600">
                         Aguardando
                       </span>
                     )}
                   </div>
 
-                  <p className="text-xs text-zinc-400 mt-1 leading-relaxed">
+                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">
                     {step.description}
                   </p>
 
@@ -405,7 +405,7 @@ export const SystemTest: React.FC = () => {
                     <p className={`text-xs mt-2 font-mono p-2.5 rounded-xl border leading-relaxed ${
                       step.status === 'error' 
                         ? 'bg-red-500/10 text-red-300 border-red-500/20' 
-                        : 'bg-zinc-950 text-zinc-300 border-zinc-800'
+                        : 'bg-[#060b18] text-slate-300 border-slate-800'
                     }`}>
                       {step.message}
                     </p>
@@ -418,35 +418,35 @@ export const SystemTest: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6">
+        <div className="bg-[#0b1326] border border-slate-800 rounded-3xl p-6">
           <h4 className="text-white font-bold mb-3 flex items-center gap-2">
             <Terminal className="w-5 h-5 text-cyan-400" />
             Simulador de Visitante Externo
           </h4>
-          <p className="text-zinc-500 text-xs mb-5 leading-relaxed">
+          <p className="text-slate-500 text-xs mb-5 leading-relaxed">
             Abra o portal como visitante anônimo para comprovar que nenhuma funcionalidade do painel nem dados confidenciais são carregados.
           </p>
           <a 
             href="/"
             target="_blank"
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-zinc-800 hover:bg-zinc-700 text-cyan-400 rounded-xl font-bold text-xs transition-all border border-zinc-700"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-cyan-400 rounded-xl font-bold text-xs transition-all border border-slate-700"
           >
             Abrir Vitrine Pública
             <ArrowRight className="w-4 h-4" />
           </a>
         </div>
 
-        <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-6">
+        <div className="bg-[#0b1326] border border-slate-800 rounded-3xl p-6">
           <h4 className="text-white font-bold mb-3 flex items-center gap-2">
-            <Database className="w-5 h-5 text-orange-500" />
+            <Database className="w-5 h-5 text-cyan-400" />
             Integridade do Firestore & Regras
           </h4>
-          <p className="text-zinc-500 text-xs mb-5 leading-relaxed">
+          <p className="text-slate-500 text-xs mb-5 leading-relaxed">
             Todas as regras de segurança estão em rules_version = 2 com negação padrão universal (match document=** allow false).
           </p>
-          <div className="flex items-center gap-3 p-3 bg-zinc-800/50 rounded-xl border border-zinc-700/50">
+          <div className="flex items-center gap-3 p-3 bg-slate-800/50 rounded-xl border border-slate-700/50">
             <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse" />
-            <span className="text-xs font-bold text-zinc-300 uppercase tracking-widest">Servidor Firestore: 100% Protegido</span>
+            <span className="text-xs font-bold text-slate-300 uppercase tracking-widest">Servidor Firestore: 100% Protegido</span>
           </div>
         </div>
       </div>

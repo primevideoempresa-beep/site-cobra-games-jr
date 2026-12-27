@@ -35,6 +35,8 @@ export interface PublicGameItem {
   category: string;
   image?: string;
   icon?: string;
+  bannerUrl?: string;
+  gameFileUrl?: string;
   isFeatured?: boolean;
   isUnderMaintenance?: boolean;
   maintenanceMessage?: string;
@@ -117,6 +119,8 @@ export function normalizePublicGame(id: string, raw: Record<string, any> | null 
     category: String(data.category || 'Geral'),
     image: typeof data.image === 'string' ? data.image : undefined,
     icon: typeof data.icon === 'string' ? data.icon : undefined,
+    bannerUrl: typeof data.bannerUrl === 'string' ? data.bannerUrl : undefined,
+    gameFileUrl: typeof data.gameFileUrl === 'string' ? data.gameFileUrl : undefined,
     isFeatured: Boolean(data.isFeatured),
     isUnderMaintenance: Boolean(data.isUnderMaintenance),
     maintenanceMessage:

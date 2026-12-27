@@ -251,15 +251,15 @@ export const LegalManager: React.FC = () => {
   return (
     <div className="space-y-8">
       {/* Sub-navigation bar */}
-      <div className="bg-zinc-900 border border-zinc-800 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-4">
+      <div className="bg-[#0b1326] border border-slate-800 rounded-3xl p-4 flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setSubTab('editor')}
             className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
               subTab === 'editor'
-                ? 'bg-orange-500 text-white'
-                : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                ? 'bg-blue-600 text-white'
+                : 'bg-slate-800 text-slate-400 hover:text-white'
             }`}
           >
             <Scale className="w-4 h-4" />
@@ -270,8 +270,8 @@ export const LegalManager: React.FC = () => {
             onClick={() => setSubTab('history')}
             className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
               subTab === 'history'
-                ? 'bg-orange-500 text-white'
-                : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                ? 'bg-blue-600 text-white'
+                : 'bg-slate-800 text-slate-400 hover:text-white'
             }`}
           >
             <History className="w-4 h-4" />
@@ -282,8 +282,8 @@ export const LegalManager: React.FC = () => {
             onClick={() => setSubTab('lgpd')}
             className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all cursor-pointer ${
               subTab === 'lgpd'
-                ? 'bg-orange-500 text-white'
-                : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                ? 'bg-blue-600 text-white'
+                : 'bg-slate-800 text-slate-400 hover:text-white'
             }`}
           >
             <ShieldCheck className="w-4 h-4" />
@@ -296,15 +296,15 @@ export const LegalManager: React.FC = () => {
             type="button"
             disabled={seeding}
             onClick={handleSeedAll}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
           >
-            <Database className="w-4 h-4 text-orange-400" />
+            <Database className="w-4 h-4 text-cyan-400" />
             <span>{seeding ? 'Sincronizando...' : 'Sincronizar Base no Firestore'}</span>
           </button>
           <Link
             to="/central-juridica"
             target="_blank"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-bold transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition-colors"
           >
             <span>Ver Central Pública</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -316,8 +316,8 @@ export const LegalManager: React.FC = () => {
       {subTab === 'editor' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           {/* Document selector list */}
-          <div className="xl:col-span-4 bg-zinc-900 border border-zinc-800 rounded-3xl p-5 space-y-2 h-fit">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 px-2 pb-2 border-b border-zinc-800">
+          <div className="xl:col-span-4 bg-[#0b1326] border border-slate-800 rounded-3xl p-5 space-y-2 h-fit">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 px-2 pb-2 border-b border-slate-800">
               Documentos Legais ({documents.length})
             </h3>
             <div className="space-y-1.5 max-h-[680px] overflow-y-auto pr-1">
@@ -331,17 +331,17 @@ export const LegalManager: React.FC = () => {
                     onClick={() => setSelectedSlug(doc.slug)}
                     className={`w-full text-left p-3.5 rounded-2xl border transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-orange-500/15 border-orange-500/50 text-white'
-                        : 'bg-zinc-950/60 border-zinc-800/80 text-zinc-300 hover:border-zinc-700'
+                        ? 'bg-blue-600/15 border-cyan-500/50 text-white'
+                        : 'bg-[#060b18]/60 border-slate-800/80 text-slate-300 hover:border-slate-700'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-sm truncate">{doc.shortTitle}</span>
-                      <span className="text-[11px] font-mono font-bold text-orange-400 shrink-0">
+                      <span className="text-[11px] font-mono font-bold text-cyan-400 shrink-0">
                         v{doc.version}
                       </span>
                     </div>
-                    <div className="mt-1 flex items-center justify-between text-[11px] text-zinc-500">
+                    <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
                       <span>Atualizado: {doc.updatedAt}</span>
                       {pendingFields > 0 && (
                         <span className="text-amber-400 font-semibold">
@@ -356,12 +356,12 @@ export const LegalManager: React.FC = () => {
           </div>
 
           {/* Document editor form */}
-          <div className="xl:col-span-8 bg-zinc-900 border border-zinc-800 rounded-3xl p-6 sm:p-8">
+          <div className="xl:col-span-8 bg-[#0b1326] border border-slate-800 rounded-3xl p-6 sm:p-8">
             {draft ? (
               <form onSubmit={handlePublish} className="space-y-6">
-                <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-zinc-800">
+                <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-800">
                   <div>
-                    <p className="text-xs font-mono text-orange-400 mb-1">
+                    <p className="text-xs font-mono text-cyan-400 mb-1">
                       /{draft.slug} · Publicado em {formatIsoDatePtBr(draft.publishedAt)}
                     </p>
                     <h3 className="text-xl font-black text-white">{draft.title}</h3>
@@ -369,7 +369,7 @@ export const LegalManager: React.FC = () => {
                   <Link
                     to={draft.routePath}
                     target="_blank"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-bold"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
                   >
                     <span>Abrir Página</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -390,18 +390,18 @@ export const LegalManager: React.FC = () => {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
                       Título do Documento
                     </label>
                     <input
                       type="text"
                       value={draft.title}
                       onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-                      className="w-full px-4 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-white focus:outline-none focus:border-orange-500"
+                      className="w-full px-4 py-2.5 rounded-xl bg-[#060b18] border border-slate-800 text-sm text-white focus:outline-none focus:border-cyan-500"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
                       Versão a Publicar
                     </label>
                     <div className="flex items-center gap-2">
@@ -409,14 +409,14 @@ export const LegalManager: React.FC = () => {
                         type="text"
                         value={draft.version}
                         onChange={(e) => setDraft({ ...draft, version: e.target.value })}
-                        className="flex-1 px-4 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm font-mono text-white focus:outline-none focus:border-orange-500"
+                        className="flex-1 px-4 py-2.5 rounded-xl bg-[#060b18] border border-slate-800 text-sm font-mono text-white focus:outline-none focus:border-cyan-500"
                       />
                       <button
                         type="button"
                         onClick={() =>
                           setDraft({ ...draft, version: bumpVersion(draft.version, 'patch') })
                         }
-                        className="px-3 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer"
+                        className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
                         title="Incrementar revisão (+0.0.1)"
                       >
                         +Patch
@@ -426,7 +426,7 @@ export const LegalManager: React.FC = () => {
                         onClick={() =>
                           setDraft({ ...draft, version: bumpVersion(draft.version, 'minor') })
                         }
-                        className="px-3 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer"
+                        className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
                         title="Incrementar versão menor (+0.1.0)"
                       >
                         +Minor
@@ -436,19 +436,19 @@ export const LegalManager: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
                     Resumo Executivo
                   </label>
                   <textarea
                     rows={2}
                     value={draft.summary}
                     onChange={(e) => setDraft({ ...draft, summary: e.target.value })}
-                    className="w-full px-4 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-white focus:outline-none focus:border-orange-500"
+                    className="w-full px-4 py-2.5 rounded-xl bg-[#060b18] border border-slate-800 text-sm text-white focus:outline-none focus:border-cyan-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
                     Base Legal (separada por ponto e vírgula ";")
                   </label>
                   <input
@@ -463,7 +463,7 @@ export const LegalManager: React.FC = () => {
                           .filter(Boolean)
                       })
                     }
-                    className="w-full px-4 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-sm text-white focus:outline-none focus:border-orange-500"
+                    className="w-full px-4 py-2.5 rounded-xl bg-[#060b18] border border-slate-800 text-sm text-white focus:outline-none focus:border-cyan-500"
                   />
                 </div>
 
@@ -476,7 +476,7 @@ export const LegalManager: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleAddSection}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-orange-400 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-cyan-400 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Adicionar Seção</span>
@@ -486,20 +486,20 @@ export const LegalManager: React.FC = () => {
                   {draft.sections.map((section, idx) => (
                     <div
                       key={section.id || idx}
-                      className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-3"
+                      className="p-4 rounded-2xl bg-[#060b18] border border-slate-800 space-y-3"
                     >
                       <div className="flex items-center gap-2">
                         <input
                           type="text"
                           value={section.title}
                           onChange={(e) => handleSectionChange(idx, { title: e.target.value })}
-                          className="flex-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-sm font-bold text-white focus:outline-none focus:border-orange-500"
+                          className="flex-1 px-3 py-2 rounded-xl bg-[#0b1326] border border-slate-800 text-sm font-bold text-white focus:outline-none focus:border-cyan-500"
                         />
                         {draft.sections.length > 1 && (
                           <button
                             type="button"
                             onClick={() => handleRemoveSection(idx)}
-                            className="p-2 rounded-xl bg-zinc-900 hover:bg-red-500/20 text-zinc-500 hover:text-red-400 cursor-pointer"
+                            className="p-2 rounded-xl bg-[#0b1326] hover:bg-red-500/20 text-slate-500 hover:text-red-400 cursor-pointer"
                             title="Remover seção"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -508,7 +508,7 @@ export const LegalManager: React.FC = () => {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-semibold text-zinc-500 mb-1">
+                        <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                           Parágrafos (separe cada parágrafo com uma linha em branco)
                         </label>
                         <textarea
@@ -522,12 +522,12 @@ export const LegalManager: React.FC = () => {
                                 .filter(Boolean)
                             })
                           }
-                          className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 leading-relaxed focus:outline-none focus:border-orange-500"
+                          className="w-full px-3 py-2 rounded-xl bg-[#0b1326] border border-slate-800 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-cyan-500"
                         />
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-semibold text-zinc-500 mb-1">
+                        <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                           Itens de lista / tópicos (opcional — um item por linha)
                         </label>
                         <textarea
@@ -542,7 +542,7 @@ export const LegalManager: React.FC = () => {
                               bullets: lines.length > 0 ? lines : undefined
                             });
                           }}
-                          className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 leading-relaxed focus:outline-none focus:border-orange-500"
+                          className="w-full px-3 py-2 rounded-xl bg-[#0b1326] border border-slate-800 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-cyan-500"
                         />
                       </div>
                     </div>
@@ -550,9 +550,9 @@ export const LegalManager: React.FC = () => {
                 </div>
 
                 {/* Mandatory Change Log Note & Publish */}
-                <div className="p-5 rounded-2xl bg-zinc-950 border border-orange-500/30 space-y-4">
+                <div className="p-5 rounded-2xl bg-[#060b18] border border-cyan-500/30 space-y-4">
                   <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-orange-400 mb-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-cyan-400 mb-1.5">
                       Registro de Alteração (Obrigatório para publicar) *
                     </label>
                     <textarea
@@ -562,9 +562,9 @@ export const LegalManager: React.FC = () => {
                       value={changeNote}
                       onChange={(e) => setChangeNote(e.target.value)}
                       placeholder="Ex.: Preenchimento do CNPJ oficial e atualização do nome do Encarregado (DPO)."
-                      className="w-full px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-sm text-white focus:outline-none focus:border-orange-500"
+                      className="w-full px-4 py-2.5 rounded-xl bg-[#0b1326] border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-500"
                     />
-                    <p className="mt-1.5 text-[11px] text-zinc-500">
+                    <p className="mt-1.5 text-[11px] text-slate-500">
                       Ao publicar, um snapshot imutável será gravado em{' '}
                       <code>legal_document_versions</code>. Versões anteriores jamais são apagadas.
                     </p>
@@ -574,7 +574,7 @@ export const LegalManager: React.FC = () => {
                     <button
                       type="submit"
                       disabled={publishing}
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white text-sm font-black transition-all cursor-pointer"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-sm font-black transition-all cursor-pointer"
                     >
                       <Save className="w-4 h-4" />
                       <span>
@@ -585,7 +585,7 @@ export const LegalManager: React.FC = () => {
                 </div>
               </form>
             ) : (
-              <p className="text-zinc-500 text-sm">Selecione um documento à esquerda.</p>
+              <p className="text-slate-500 text-sm">Selecione um documento à esquerda.</p>
             )}
           </div>
         </div>
@@ -593,13 +593,13 @@ export const LegalManager: React.FC = () => {
 
       {/* TAB 2: IMMUTABLE VERSION HISTORY */}
       {subTab === 'history' && (
-        <div className="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden">
-          <div className="p-6 sm:p-8 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-4">
+        <div className="bg-[#0b1326] border border-slate-800 rounded-3xl overflow-hidden">
+          <div className="p-6 sm:p-8 border-b border-slate-800 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h3 className="text-xl font-bold text-white">
                 Histórico Imutável de Versões Publicadas
               </h3>
-              <p className="text-xs text-zinc-400 mt-1">
+              <p className="text-xs text-slate-400 mt-1">
                 Protegido por regras do Firestore (update/delete bloqueados). Nenhuma edição apaga
                 versões anteriores.
               </p>
@@ -608,7 +608,7 @@ export const LegalManager: React.FC = () => {
               <select
                 value={historyFilterSlug}
                 onChange={(e) => setHistoryFilterSlug(e.target.value)}
-                className="px-3.5 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-xs text-white"
+                className="px-3.5 py-2 rounded-xl bg-[#060b18] border border-slate-700 text-xs text-white"
               >
                 <option value="all">Todos os documentos</option>
                 {documents.map((d) => (
@@ -620,7 +620,7 @@ export const LegalManager: React.FC = () => {
               <button
                 type="button"
                 onClick={loadHistory}
-                className="p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer"
+                className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
                 title="Atualizar histórico"
               >
                 <RefreshCw className={`w-4 h-4 ${loadingHistory ? 'animate-spin' : ''}`} />
@@ -631,7 +631,7 @@ export const LegalManager: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left">
               <thead>
-                <tr className="text-zinc-500 text-xs uppercase tracking-wider border-b border-zinc-800">
+                <tr className="text-slate-500 text-xs uppercase tracking-wider border-b border-slate-800">
                   <th className="px-6 py-4 font-bold">Documento</th>
                   <th className="px-6 py-4 font-bold">Versão</th>
                   <th className="px-6 py-4 font-bold">Data</th>
@@ -640,26 +640,26 @@ export const LegalManager: React.FC = () => {
                   <th className="px-6 py-4 font-bold text-right">Snapshot</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-800/60">
+              <tbody className="divide-y divide-slate-800/60">
                 {filteredVersions.length > 0 ? (
                   filteredVersions.map((ver) => (
-                    <tr key={ver.id} className="hover:bg-zinc-800/30 transition-colors">
+                    <tr key={ver.id} className="hover:bg-slate-800/30 transition-colors">
                       <td className="px-6 py-4 text-sm font-bold text-white">{ver.title}</td>
-                      <td className="px-6 py-4 text-xs font-mono text-orange-400 font-bold">
+                      <td className="px-6 py-4 text-xs font-mono text-cyan-400 font-bold">
                         v{ver.version}
                       </td>
-                      <td className="px-6 py-4 text-xs text-zinc-400 whitespace-nowrap">
+                      <td className="px-6 py-4 text-xs text-slate-400 whitespace-nowrap">
                         {ver.createdAt ? formatTs(ver.createdAt) : ver.updatedAt}
                       </td>
-                      <td className="px-6 py-4 text-xs text-zinc-300 max-w-md">{ver.changeNote}</td>
-                      <td className="px-6 py-4 text-xs font-mono text-zinc-500">
+                      <td className="px-6 py-4 text-xs text-slate-300 max-w-md">{ver.changeNote}</td>
+                      <td className="px-6 py-4 text-xs font-mono text-slate-500">
                         {ver.publishedBy || 'Admin'}
                       </td>
                       <td className="px-6 py-4 text-right">
                         <button
                           type="button"
                           onClick={() => setPreviewVersion(ver)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Inspecionar</span>
@@ -669,7 +669,7 @@ export const LegalManager: React.FC = () => {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={6} className="px-6 py-10 text-center text-zinc-500 text-sm italic">
+                    <td colSpan={6} className="px-6 py-10 text-center text-slate-500 text-sm italic">
                       Nenhum snapshot histórico encontrado ainda no Firestore. Clique em
                       &ldquo;Sincronizar Base no Firestore&rdquo; ou publique uma versão no Editor.
                     </td>
@@ -680,25 +680,25 @@ export const LegalManager: React.FC = () => {
           </div>
 
           {previewVersion && (
-            <div className="p-6 border-t border-zinc-800 bg-zinc-950 space-y-4">
+            <div className="p-6 border-t border-slate-800 bg-[#060b18] space-y-4">
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <h4 className="text-base font-black text-white">
                     Snapshot Arquivado: {previewVersion.title} (v{previewVersion.version})
                   </h4>
-                  <p className="text-xs text-zinc-400">
+                  <p className="text-xs text-slate-400">
                     Nota: {previewVersion.changeNote} · Publicado por {previewVersion.publishedBy}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPreviewVersion(null)}
-                  className="px-3 py-1.5 rounded-lg bg-zinc-800 text-xs font-bold text-white cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-bold text-white cursor-pointer"
                 >
                   Fechar
                 </button>
               </div>
-              <div className="max-h-80 overflow-y-auto space-y-4 pr-2 text-xs text-zinc-300 leading-relaxed">
+              <div className="max-h-80 overflow-y-auto space-y-4 pr-2 text-xs text-slate-300 leading-relaxed">
                 {previewVersion.sections.map((s) => (
                   <div key={s.id} className="space-y-1.5">
                     <p className="font-bold text-white">{s.title}</p>
@@ -718,24 +718,24 @@ export const LegalManager: React.FC = () => {
         <div className="space-y-8">
           {/* Consent metrics cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
-              <div className="text-xs text-zinc-400 font-semibold">Registros de Consentimento</div>
+            <div className="bg-[#0b1326] border border-slate-800 rounded-2xl p-5">
+              <div className="text-xs text-slate-400 font-semibold">Registros de Consentimento</div>
               <div className="text-2xl font-black text-white mt-1">{consentSummary.total}</div>
             </div>
-            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
-              <div className="text-xs text-zinc-400 font-semibold">Analytics Autorizado</div>
+            <div className="bg-[#0b1326] border border-slate-800 rounded-2xl p-5">
+              <div className="text-xs text-slate-400 font-semibold">Analytics Autorizado</div>
               <div className="text-2xl font-black text-emerald-400 mt-1">
                 {consentSummary.analyticsOn}
               </div>
             </div>
-            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
-              <div className="text-xs text-zinc-400 font-semibold">Marketing Autorizado</div>
+            <div className="bg-[#0b1326] border border-slate-800 rounded-2xl p-5">
+              <div className="text-xs text-slate-400 font-semibold">Marketing Autorizado</div>
               <div className="text-2xl font-black text-amber-400 mt-1">
                 {consentSummary.marketingOn}
               </div>
             </div>
-            <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5">
-              <div className="text-xs text-zinc-400 font-semibold">Aceites de Termos</div>
+            <div className="bg-[#0b1326] border border-slate-800 rounded-2xl p-5">
+              <div className="text-xs text-slate-400 font-semibold">Aceites de Termos</div>
               <div className="text-2xl font-black text-cyan-400 mt-1">
                 {consentSummary.termsOn}
               </div>
@@ -743,13 +743,13 @@ export const LegalManager: React.FC = () => {
           </div>
 
           {/* LGPD Requests Queue */}
-          <div className="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden">
-            <div className="p-6 sm:p-8 border-b border-zinc-800 flex items-center justify-between gap-4">
+          <div className="bg-[#0b1326] border border-slate-800 rounded-3xl overflow-hidden">
+            <div className="p-6 sm:p-8 border-b border-slate-800 flex items-center justify-between gap-4">
               <div>
                 <h3 className="text-xl font-bold text-white">
                   Solicitações de Titulares de Dados (LGPD — Art. 18)
                 </h3>
-                <p className="text-xs text-zinc-400 mt-1">
+                <p className="text-xs text-slate-400 mt-1">
                   Pedidos recebidos pela Central Jurídica e pela página de exclusão do app Sub Surf
                   (prazo recomendado: até 15 dias).
                 </p>
@@ -757,57 +757,57 @@ export const LegalManager: React.FC = () => {
               <button
                 type="button"
                 onClick={loadLgpdData}
-                className="p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 cursor-pointer"
+                className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
                 title="Atualizar solicitações"
               >
                 <RefreshCw className={`w-4 h-4 ${loadingLgpd ? 'animate-spin' : ''}`} />
               </button>
             </div>
 
-            <div className="divide-y divide-zinc-800/70">
+            <div className="divide-y divide-slate-800/70">
               {requests.length > 0 ? (
                 requests.map((req) => (
                   <div key={req.id} className="p-6 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="font-mono text-xs font-black text-orange-400 bg-orange-500/10 border border-orange-500/30 px-2.5 py-1 rounded-lg">
+                        <span className="font-mono text-xs font-black text-cyan-400 bg-blue-600/10 border border-cyan-500/30 px-2.5 py-1 rounded-lg">
                           {req.protocol}
                         </span>
                         <span className="text-sm font-bold text-white">{req.fullName}</span>
-                        <span className="text-xs font-mono text-zinc-400">({req.email})</span>
+                        <span className="text-xs font-mono text-slate-400">({req.email})</span>
                       </div>
-                      <div className="flex items-center gap-2 text-xs text-zinc-500">
+                      <div className="flex items-center gap-2 text-xs text-slate-500">
                         <Clock className="w-3.5 h-3.5" />
                         <span>{formatTs(req.createdAt)}</span>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap gap-3 text-xs text-zinc-400">
+                    <div className="flex flex-wrap gap-3 text-xs text-slate-400">
                       <span>
-                        <strong className="text-zinc-200">Tipo:</strong> {req.type}
+                        <strong className="text-slate-200">Tipo:</strong> {req.type}
                       </span>
                       <span>·</span>
                       <span>
-                        <strong className="text-zinc-200">Escopo:</strong> {req.scope}
+                        <strong className="text-slate-200">Escopo:</strong> {req.scope}
                       </span>
                       {req.visitorId && (
                         <>
                           <span>·</span>
                           <span className="font-mono">
-                            <strong className="text-zinc-200">VisitorID:</strong> {req.visitorId}
+                            <strong className="text-slate-200">VisitorID:</strong> {req.visitorId}
                           </span>
                         </>
                       )}
                     </div>
 
-                    <p className="text-sm text-zinc-300 bg-zinc-950 border border-zinc-800 rounded-xl p-4 whitespace-pre-wrap">
+                    <p className="text-sm text-slate-300 bg-[#060b18] border border-slate-800 rounded-xl p-4 whitespace-pre-wrap">
                       {req.details}
                     </p>
 
                     {req.id && (
                       <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                         <div className="md:col-span-3">
-                          <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">
                             Status do Atendimento
                           </label>
                           <select
@@ -818,7 +818,7 @@ export const LegalManager: React.FC = () => {
                                 [req.id!]: e.target.value as PrivacyRequestStatus
                               })
                             }
-                            className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-xs text-white"
+                            className="w-full px-3 py-2 rounded-xl bg-[#060b18] border border-slate-700 text-xs text-white"
                           >
                             <option value="pending">Pendente</option>
                             <option value="in_review">Em análise</option>
@@ -827,7 +827,7 @@ export const LegalManager: React.FC = () => {
                           </select>
                         </div>
                         <div className="md:col-span-7">
-                          <label className="block text-[11px] font-bold text-zinc-500 mb-1">
+                          <label className="block text-[11px] font-bold text-slate-500 mb-1">
                             Registro interno da tratativa (auditoria)
                           </label>
                           <input
@@ -837,7 +837,7 @@ export const LegalManager: React.FC = () => {
                               setNotesDraft({ ...notesDraft, [req.id!]: e.target.value })
                             }
                             placeholder="Ex.: Titularidade confirmada e mensagens removidas em dd/mm/aaaa."
-                            className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-xs text-white"
+                            className="w-full px-3 py-2 rounded-xl bg-[#060b18] border border-slate-700 text-xs text-white"
                           />
                         </div>
                         <div className="md:col-span-2">
@@ -845,7 +845,7 @@ export const LegalManager: React.FC = () => {
                             type="button"
                             disabled={updatingReqId === req.id}
                             onClick={() => handleUpdateRequest(req.id!)}
-                            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>{updatingReqId === req.id ? 'Salvando...' : 'Atualizar'}</span>
@@ -856,7 +856,7 @@ export const LegalManager: React.FC = () => {
                   </div>
                 ))
               ) : (
-                <div className="p-10 text-center text-zinc-500 text-sm italic">
+                <div className="p-10 text-center text-slate-500 text-sm italic">
                   Nenhuma solicitação LGPD registrada até o momento.
                 </div>
               )}
@@ -864,8 +864,8 @@ export const LegalManager: React.FC = () => {
           </div>
 
           {/* Recent Immutable Consent Log */}
-          <div className="bg-zinc-900 border border-zinc-800 rounded-3xl overflow-hidden">
-            <div className="p-6 border-b border-zinc-800">
+          <div className="bg-[#0b1326] border border-slate-800 rounded-3xl overflow-hidden">
+            <div className="p-6 border-b border-slate-800">
               <h3 className="text-lg font-bold text-white">
                 Últimos Registros de Consentimento (Anonimizados e Imutáveis)
               </h3>
@@ -873,7 +873,7 @@ export const LegalManager: React.FC = () => {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="text-zinc-500 uppercase tracking-wider border-b border-zinc-800">
+                  <tr className="text-slate-500 uppercase tracking-wider border-b border-slate-800">
                     <th className="px-6 py-3 font-bold">Data/Hora</th>
                     <th className="px-6 py-3 font-bold">Origem</th>
                     <th className="px-6 py-3 font-bold">Analytics</th>
@@ -882,36 +882,36 @@ export const LegalManager: React.FC = () => {
                     <th className="px-6 py-3 font-bold">Versão Termos</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/50">
+                <tbody className="divide-y divide-slate-800/50">
                   {consents.slice(0, 25).map((c) => (
-                    <tr key={c.id} className="hover:bg-zinc-800/20">
-                      <td className="px-6 py-3 text-zinc-400 whitespace-nowrap">
+                    <tr key={c.id} className="hover:bg-slate-800/20">
+                      <td className="px-6 py-3 text-slate-400 whitespace-nowrap">
                         {formatTs(c.createdAt)}
                       </td>
-                      <td className="px-6 py-3 font-mono text-zinc-300">{c.source || 'banner'}</td>
+                      <td className="px-6 py-3 font-mono text-slate-300">{c.source || 'banner'}</td>
                       <td className="px-6 py-3 font-bold">
-                        <span className={c.analytics ? 'text-emerald-400' : 'text-zinc-500'}>
+                        <span className={c.analytics ? 'text-emerald-400' : 'text-slate-500'}>
                           {c.analytics ? 'Sim' : 'Não'}
                         </span>
                       </td>
                       <td className="px-6 py-3 font-bold">
-                        <span className={c.marketing ? 'text-amber-400' : 'text-zinc-500'}>
+                        <span className={c.marketing ? 'text-amber-400' : 'text-slate-500'}>
                           {c.marketing ? 'Sim' : 'Não'}
                         </span>
                       </td>
                       <td className="px-6 py-3 font-bold">
-                        <span className={c.termsAccepted ? 'text-cyan-400' : 'text-zinc-500'}>
+                        <span className={c.termsAccepted ? 'text-cyan-400' : 'text-slate-500'}>
                           {c.termsAccepted ? 'Sim' : 'Não'}
                         </span>
                       </td>
-                      <td className="px-6 py-3 font-mono text-zinc-300">
+                      <td className="px-6 py-3 font-mono text-slate-300">
                         v{c.termsVersion || '3.0.0'}
                       </td>
                     </tr>
                   ))}
                   {consents.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="px-6 py-8 text-center text-zinc-500 italic">
+                      <td colSpan={6} className="px-6 py-8 text-center text-slate-500 italic">
                         Nenhum registro de consentimento gravado ainda.
                       </td>
                     </tr>

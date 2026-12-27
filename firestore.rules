@@ -100,6 +100,8 @@ service cloud.firestore {
         (!('stats' in data) || (data.stats is string && data.stats.size() <= 200)) &&
         (!('image' in data) || (data.image is string && data.image.size() <= 950000)) &&
         (!('icon' in data) || (data.icon is string && data.icon.size() <= 950000)) &&
+        (!('bannerUrl' in data) || (data.bannerUrl is string && data.bannerUrl.size() <= 950000)) &&
+        (!('gameFileUrl' in data) || (data.gameFileUrl is string && data.gameFileUrl.size() <= 1000)) &&
         (!('iframeUrl' in data) || (data.iframeUrl is string && data.iframeUrl.size() <= 1000)) &&
         (!('displayMode' in data) || (data.displayMode is string && data.displayMode.size() <= 40)) &&
         (!('playStoreUrl' in data) || (data.playStoreUrl is string && data.playStoreUrl.size() <= 500)) &&
@@ -110,6 +112,39 @@ service cloud.firestore {
         (!('isUnderMaintenance' in data) || data.isUnderMaintenance is bool) &&
         (!('active' in data) || data.active is bool) &&
         (!('order' in data) || data.order is int || data.order is float);
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug']) &&
+        data.keys().hasOnly(['name', 'slug', 'description', 'color', 'order', 'active', 'createdAt', 'updatedAt']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 60 &&
+        data.slug is string && data.slug.size() > 0 && data.slug.size() <= 80 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+        (!('color' in data) || (data.color is string && data.color.size() <= 40)) &&
+        (!('order' in data) || data.order is int || data.order is float) &&
+        (!('active' in data) || data.active is bool) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['siteName', 'officialDomain']) &&
+        data.keys().hasOnly([
+          'siteName', 'tagline', 'officialDomain', 'supportEmail',
+          'defaultSeoDescription', 'announcementEnabled', 'announcementText',
+          'defaultGameDisplayMode', 'maintenanceBannerEnabled', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.siteName is string && data.siteName.size() > 0 && data.siteName.size() <= 120 &&
+        data.officialDomain is string && data.officialDomain.size() > 0 && data.officialDomain.size() <= 200 &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 240)) &&
+        (!('supportEmail' in data) || (data.supportEmail is string && data.supportEmail.size() <= 160)) &&
+        (!('defaultSeoDescription' in data) || (data.defaultSeoDescription is string && data.defaultSeoDescription.size() <= 400)) &&
+        (!('announcementEnabled' in data) || data.announcementEnabled is bool) &&
+        (!('announcementText' in data) || (data.announcementText is string && data.announcementText.size() <= 300)) &&
+        (!('defaultGameDisplayMode' in data) || (data.defaultGameDisplayMode is string && data.defaultGameDisplayMode.size() <= 40)) &&
+        (!('maintenanceBannerEnabled' in data) || data.maintenanceBannerEnabled is bool) &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidBanner(data) {
@@ -450,10 +485,25 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Categories collection: Public read, mutations strictly admin
+    match /categories/{categoryId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && isValidId(categoryId) && isValidCategory(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
     // Banners collection: Public read, mutations strictly admin
     match /banners/{bannerId} {
       allow get, list: if true;
       allow create, update: if isAdmin() && isValidId(bannerId) && isValidBanner(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Site settings: General public config readable, all mutations strictly admin
+    match /site_settings/{settingId} {
+      allow get: if settingId == 'general' || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidSiteSettings(request.resource.data);
       allow delete: if isAdmin();
     }
 

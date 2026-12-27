@@ -1,0 +1,583 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Security Primitives & Anti-Spoofing Checks
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    // Primary owner identity verification (server-enforced via verified Google Auth token)
+    function isPrimaryOwner() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'primevideoempresa@gmail.com';
+    }
+
+    function isAuthorizedAdminDoc(docData) {
+      return (!('verified' in docData) || docData.verified == true) &&
+        (!('uid' in docData) || docData.uid == request.auth.uid) &&
+        (!('role' in docData) || docData.role in ['owner', 'admin', 'super_admin']);
+    }
+
+    // Admin check rigorously enforces identity verification via authorized_admins collection
+    function isAdmin() {
+      return isPrimaryOwner() || (
+        isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        exists(/databases/$(database)/documents/authorized_admins/$(request.auth.token.email.lower())) &&
+        isAuthorizedAdminDoc(get(/databases/$(database)/documents/authorized_admins/$(request.auth.token.email.lower())).data)
+      );
+    }
+
+    function isValidAuthorizedAdmin(data) {
+      return data.keys().hasAll(['role', 'verified']) &&
+        data.keys().hasOnly(['role', 'verified', 'uid', 'addedAt', 'lastLoginAt']) &&
+        data.role == 'owner' &&
+        data.verified == true &&
+        (!('uid' in data) || (data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 && data.uid == request.auth.uid)) &&
+        (!('addedAt' in data) || data.addedAt is timestamp) &&
+        (!('lastLoginAt' in data) || data.lastLoginAt is timestamp);
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Helper functions for input validation and anti-resource poisoning
+    function isValidVisitor(data, visitorId) {
+      return data.keys().hasOnly(['id', 'firstVisit', 'lastVisit', 'userAgent', 'device', 'browser', 'region', 'country']) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128 && data.id == visitorId)) &&
+        (!('firstVisit' in data) || data.firstVisit is timestamp) &&
+        (!('lastVisit' in data) || data.lastVisit is timestamp) &&
+        (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 500)) &&
+        (!('device' in data) || (data.device is string && data.device.size() <= 50)) &&
+        (!('browser' in data) || (data.browser is string && data.browser.size() <= 50)) &&
+        (!('region' in data) || (data.region is string && data.region.size() <= 80)) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 80));
+    }
+
+    function isValidSession(data, sessionId) {
+      return data.keys().hasOnly(['id', 'visitorId', 'startTime', 'endTime', 'lastActive', 'device', 'browser']) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128 && data.id == sessionId)) &&
+        (!('visitorId' in data) || (data.visitorId is string && data.visitorId.size() <= 128)) &&
+        (!('startTime' in data) || data.startTime is timestamp) &&
+        (!('endTime' in data) || data.endTime is timestamp) &&
+        (!('lastActive' in data) || data.lastActive is timestamp) &&
+        (!('device' in data) || (data.device is string && data.device.size() <= 50)) &&
+        (!('browser' in data) || (data.browser is string && data.browser.size() <= 50));
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll(['type']) &&
+        data.keys().size() <= 20 &&
+        data.type is string && data.type.size() > 0 && data.type.size() <= 64 &&
+        (!('visitorId' in data) || (data.visitorId is string && data.visitorId.size() <= 128)) &&
+        (!('sessionId' in data) || (data.sessionId is string && data.sessionId.size() <= 128)) &&
+        (!('gameId' in data) || (data.gameId is string && data.gameId.size() <= 64)) &&
+        (!('page' in data) || (data.page is string && data.page.size() <= 500));
+    }
+
+    function isValidLog(data) {
+      return data.keys().hasAll(['category', 'level', 'message']) &&
+        data.keys().hasOnly(['category', 'level', 'message', 'details', 'userEmail', 'userAgent', 'timestamp']) &&
+        data.category in ['auth', 'navigation', 'database', 'performance', 'general'] &&
+        data.level in ['info', 'warn', 'error', 'critical'] &&
+        data.message is string && data.message.size() <= 1000 &&
+        (!('userEmail' in data) || data.userEmail == null || (data.userEmail is string && data.userEmail.size() <= 120)) &&
+        (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 300));
+    }
+
+    function isValidGame(data) {
+      return data.keys().hasAll(['title', 'category']) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 150 &&
+        data.category is string && data.category.size() > 0 && data.category.size() <= 60 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+        (!('stats' in data) || (data.stats is string && data.stats.size() <= 200)) &&
+        (!('image' in data) || (data.image is string && data.image.size() <= 950000)) &&
+        (!('icon' in data) || (data.icon is string && data.icon.size() <= 950000)) &&
+        (!('iframeUrl' in data) || (data.iframeUrl is string && data.iframeUrl.size() <= 1000)) &&
+        (!('displayMode' in data) || (data.displayMode is string && data.displayMode.size() <= 40)) &&
+        (!('playStoreUrl' in data) || (data.playStoreUrl is string && data.playStoreUrl.size() <= 500)) &&
+        (!('appStoreUrl' in data) || (data.appStoreUrl is string && data.appStoreUrl.size() <= 500)) &&
+        (!('version' in data) || (data.version is string && data.version.size() <= 40)) &&
+        (!('maintenanceMessage' in data) || (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 500)) &&
+        (!('isFeatured' in data) || data.isFeatured is bool) &&
+        (!('isUnderMaintenance' in data) || data.isUnderMaintenance is bool) &&
+        (!('active' in data) || data.active is bool) &&
+        (!('order' in data) || data.order is int || data.order is float);
+    }
+
+    function isValidBanner(data) {
+      return data.keys().hasAll(['title', 'imageUrl']) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+        data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 950000 &&
+        (!('badge' in data) || (data.badge is string && data.badge.size() <= 60)) &&
+        (!('badgeColor' in data) || (data.badgeColor is string && data.badgeColor.size() <= 100)) &&
+        (!('badgeIcon' in data) || data.badgeIcon in ['sparkles', 'flame', 'grid']) &&
+        (!('highlight' in data) || (data.highlight is string && data.highlight.size() <= 120)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+        (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 100)) &&
+        (!('ctaText' in data) || (data.ctaText is string && data.ctaText.size() <= 80)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 80)) &&
+        (!('active' in data) || data.active is bool) &&
+        (!('order' in data) || data.order is int || data.order is float);
+    }
+
+    function isValidAdminSecurity(data) {
+      return data.keys().hasAll(['enabled']) &&
+        data.keys().hasOnly(['enabled', 'secret', 'backupCodes', 'usedBackupCodes', 'updatedAt', 'enabledAt']) &&
+        data.enabled is bool &&
+        (!('secret' in data) || (data.secret is string && data.secret.size() <= 128)) &&
+        (!('backupCodes' in data) || data.backupCodes is list) &&
+        (!('usedBackupCodes' in data) || data.usedBackupCodes is list);
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['email', 'message', 'createdAt', 'status']) &&
+        data.keys().hasOnly(['name', 'email', 'message', 'status', 'createdAt', 'consentAccepted', 'acceptedPrivacyVersion']) &&
+        (!('name' in data) || (data.name is string && data.name.size() <= 120)) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.message is string && data.message.size() > 0 && data.message.size() <= 2000 &&
+        (!('consentAccepted' in data) || data.consentAccepted is bool) &&
+        (!('acceptedPrivacyVersion' in data) || (data.acceptedPrivacyVersion is string && data.acceptedPrivacyVersion.size() <= 32)) &&
+        data.status == 'new' &&
+        data.createdAt == request.time;
+    }
+
+    function isValidLegalDocument(data, docId) {
+      return data.keys().hasAll(['slug', 'title', 'version', 'updatedAt', 'sections']) &&
+        data.keys().hasOnly([
+          'slug', 'title', 'shortTitle', 'category', 'version', 'publishedAt',
+          'updatedAt', 'summary', 'legalBasis', 'appliesTo', 'routePath',
+          'sections', 'lastChangeNote', 'updatedBy', 'updatedAtServer'
+        ]) &&
+        data.slug is string && data.slug == docId &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 180 &&
+        (!('shortTitle' in data) || (data.shortTitle is string && data.shortTitle.size() <= 80)) &&
+        (!('category' in data) || data.category in ['privacidade_lgpd', 'termos_regras', 'seguranca_pi', 'apps_moveis']) &&
+        data.version is string && data.version.size() > 0 && data.version.size() <= 32 &&
+        (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 32)) &&
+        data.updatedAt is string && data.updatedAt.size() > 0 && data.updatedAt.size() <= 32 &&
+        (!('summary' in data) || (data.summary is string && data.summary.size() <= 600)) &&
+        (!('legalBasis' in data) || (data.legalBasis is list && data.legalBasis.size() <= 12)) &&
+        (!('appliesTo' in data) || (data.appliesTo is string && data.appliesTo.size() <= 240)) &&
+        (!('routePath' in data) || (data.routePath is string && data.routePath.size() <= 160)) &&
+        data.sections is list && data.sections.size() > 0 && data.sections.size() <= 40 &&
+        (!('lastChangeNote' in data) || (data.lastChangeNote is string && data.lastChangeNote.size() <= 500)) &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 120)) &&
+        (!('updatedAtServer' in data) || data.updatedAtServer is timestamp);
+    }
+
+    function isValidLegalDocumentVersion(data) {
+      return data.keys().hasAll(['slug', 'title', 'version', 'sections', 'changeNote', 'createdAt']) &&
+        data.keys().hasOnly([
+          'slug', 'title', 'version', 'publishedAt', 'updatedAt', 'summary',
+          'legalBasis', 'sections', 'changeNote', 'publishedBy', 'createdAt'
+        ]) &&
+        data.slug is string && isValidId(data.slug) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 180 &&
+        data.version is string && data.version.size() > 0 && data.version.size() <= 32 &&
+        (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 32)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 32)) &&
+        (!('summary' in data) || (data.summary is string && data.summary.size() <= 600)) &&
+        (!('legalBasis' in data) || (data.legalBasis is list && data.legalBasis.size() <= 12)) &&
+        data.sections is list && data.sections.size() > 0 && data.sections.size() <= 40 &&
+        data.changeNote is string && data.changeNote.size() > 0 && data.changeNote.size() <= 500 &&
+        (!('publishedBy' in data) || (data.publishedBy is string && data.publishedBy.size() <= 120)) &&
+        data.createdAt == request.time;
+    }
+
+    function isValidLegalConsent(data) {
+      return data.keys().hasAll(['consentId', 'necessary', 'analytics', 'marketing', 'termsAccepted', 'termsVersion', 'createdAt']) &&
+        data.keys().hasOnly([
+          'consentId', 'necessary', 'analytics', 'marketing', 'termsAccepted',
+          'termsVersion', 'privacyVersion', 'cookiesVersion', 'source', 'createdAt'
+        ]) &&
+        data.consentId is string && data.consentId.size() > 0 && data.consentId.size() <= 64 &&
+        data.necessary == true &&
+        data.analytics is bool &&
+        data.marketing is bool &&
+        data.termsAccepted is bool &&
+        data.termsVersion is string && data.termsVersion.size() > 0 && data.termsVersion.size() <= 32 &&
+        (!('privacyVersion' in data) || (data.privacyVersion is string && data.privacyVersion.size() <= 32)) &&
+        (!('cookiesVersion' in data) || (data.cookiesVersion is string && data.cookiesVersion.size() <= 32)) &&
+        (!('source' in data) || data.source in ['banner', 'preferences', 'legal_center', 'terms_modal', 'contact_form']) &&
+        data.createdAt == request.time;
+    }
+
+    function isValidPrivacyRequest(data) {
+      return data.keys().hasAll(['protocol', 'type', 'scope', 'fullName', 'email', 'details', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['protocol', 'type', 'scope', 'fullName', 'email', 'visitorId', 'details', 'status', 'createdAt']) &&
+        data.protocol is string && data.protocol.size() >= 6 && data.protocol.size() <= 40 &&
+        data.type in [
+          'confirmacao_acesso', 'correcao', 'exclusao', 'anonimizacao_bloqueio',
+          'portabilidade', 'revogacao_consentimento', 'informacao_compartilhamento',
+          'direitos_autorais', 'outro'
+        ] &&
+        data.scope in ['portal_web', 'sub_surf_app', 'raposa_lunar_app', 'ambos'] &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        (!('visitorId' in data) || (data.visitorId is string && data.visitorId.size() <= 128)) &&
+        data.details is string && data.details.size() >= 5 && data.details.size() <= 2000 &&
+        data.status == 'pending' &&
+        data.createdAt == request.time;
+    }
+
+    function isValidPrivacyRequestUpdate(data, existing) {
+      return data.diff(existing).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']) &&
+        data.status in ['pending', 'in_review', 'completed', 'rejected'] &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000)) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidDeletionProtocol(protocol) {
+      return protocol is string &&
+        protocol.size() >= 10 &&
+        protocol.size() <= 40 &&
+        protocol.matches('^RL-DEL-[0-9]{8}-[A-Z0-9]{6}$');
+    }
+
+    function isValidAccountDeletionRequestCreate(data) {
+      return data.keys().hasAll([
+          'protocol', 'app', 'appName', 'developer', 'fullName', 'email',
+          'confirmedPermanentDeletion', 'status', 'verificationStatus',
+          'slaDays', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'protocol', 'app', 'appName', 'developer', 'fullName', 'email',
+          'playerUid', 'additionalNotes', 'confirmedPermanentDeletion',
+          'sourceUrl', 'status', 'verificationStatus', 'slaDays',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidDeletionProtocol(data.protocol) &&
+        data.app == 'raposa_lunar' &&
+        data.appName is string && data.appName.size() > 0 && data.appName.size() <= 60 &&
+        data.developer is string && data.developer.size() > 0 && data.developer.size() <= 60 &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        (!('playerUid' in data) || (data.playerUid is string && data.playerUid.size() <= 128)) &&
+        (!('additionalNotes' in data) || (data.additionalNotes is string && data.additionalNotes.size() <= 1000)) &&
+        (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 200)) &&
+        data.confirmedPermanentDeletion == true &&
+        data.status == 'received' &&
+        data.verificationStatus == 'pending_verification' &&
+        data.slaDays == 30 &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidAccountDeletionChecklist(checklist) {
+      return checklist is map &&
+        checklist.keys().hasOnly([
+          'firebaseAuthDeleted',
+          'firestoreProfileDeleted',
+          'cloudProgressDeleted',
+          'rewardsCurrencyDeleted',
+          'preferencesDeleted',
+          'associatedDataDeleted',
+          'legalRetentionApplied',
+          'legalRetentionReason'
+        ]) &&
+        (!('firebaseAuthDeleted' in checklist) || checklist.firebaseAuthDeleted is bool) &&
+        (!('firestoreProfileDeleted' in checklist) || checklist.firestoreProfileDeleted is bool) &&
+        (!('cloudProgressDeleted' in checklist) || checklist.cloudProgressDeleted is bool) &&
+        (!('rewardsCurrencyDeleted' in checklist) || checklist.rewardsCurrencyDeleted is bool) &&
+        (!('preferencesDeleted' in checklist) || checklist.preferencesDeleted is bool) &&
+        (!('associatedDataDeleted' in checklist) || checklist.associatedDataDeleted is bool) &&
+        (!('legalRetentionApplied' in checklist) || checklist.legalRetentionApplied is bool) &&
+        (!('legalRetentionReason' in checklist) || (checklist.legalRetentionReason is string && checklist.legalRetentionReason.size() <= 500));
+    }
+
+    function isValidAccountDeletionRequestUpdate(data, existing) {
+      return data.diff(existing).affectedKeys().hasOnly([
+          'status',
+          'verificationStatus',
+          'verificationMethod',
+          'verificationEvidence',
+          'verifiedAt',
+          'verifiedBy',
+          'deletionChecklist',
+          'firestorePurgedCount',
+          'firestorePurgedPaths',
+          'adminNotes',
+          'processedBy',
+          'completedAt',
+          'updatedAt'
+        ]) &&
+        data.protocol == existing.protocol &&
+        data.app == existing.app &&
+        data.email == existing.email &&
+        data.fullName == existing.fullName &&
+        data.confirmedPermanentDeletion == existing.confirmedPermanentDeletion &&
+        data.createdAt == existing.createdAt &&
+        data.status in ['received', 'verifying_identity', 'in_progress', 'completed', 'rejected'] &&
+        data.verificationStatus in ['pending_verification', 'verified', 'failed'] &&
+        (!('verificationMethod' in data) || (data.verificationMethod is string && data.verificationMethod.size() <= 120)) &&
+        (!('verificationEvidence' in data) || (data.verificationEvidence is string && data.verificationEvidence.size() <= 500)) &&
+        (!('verifiedAt' in data) || (data.verifiedAt is string && data.verifiedAt.size() <= 40)) &&
+        (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 120)) &&
+        (!('deletionChecklist' in data) || isValidAccountDeletionChecklist(data.deletionChecklist)) &&
+        (!('firestorePurgedCount' in data) || (data.firestorePurgedCount is int && data.firestorePurgedCount >= 0 && data.firestorePurgedCount <= 10000)) &&
+        (!('firestorePurgedPaths' in data) || (data.firestorePurgedPaths is list && data.firestorePurgedPaths.size() <= 50)) &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1500)) &&
+        (!('processedBy' in data) || (data.processedBy is string && data.processedBy.size() <= 120)) &&
+        (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 40)) &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidDeletionRequestStatusCreate(data, protocol) {
+      return data.keys().hasAll([
+          'protocol', 'app', 'status', 'verificationStatus',
+          'slaDays', 'statusMessage', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'protocol', 'app', 'status', 'verificationStatus',
+          'slaDays', 'statusMessage', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidDeletionProtocol(protocol) &&
+        data.protocol == protocol &&
+        data.app == 'raposa_lunar' &&
+        data.status == 'received' &&
+        data.verificationStatus == 'pending_verification' &&
+        data.slaDays == 30 &&
+        data.statusMessage is string && data.statusMessage.size() > 0 && data.statusMessage.size() <= 300 &&
+        data.createdAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidDeletionRequestStatusUpdate(data, existing, protocol) {
+      return data.diff(existing).affectedKeys().hasOnly([
+          'status', 'verificationStatus', 'statusMessage', 'updatedAt'
+        ]) &&
+        isValidDeletionProtocol(protocol) &&
+        data.protocol == protocol &&
+        data.protocol == existing.protocol &&
+        data.app == existing.app &&
+        data.slaDays == existing.slaDays &&
+        data.createdAt == existing.createdAt &&
+        data.status in ['received', 'verifying_identity', 'in_progress', 'completed', 'rejected'] &&
+        data.verificationStatus in ['pending_verification', 'verified', 'failed'] &&
+        data.statusMessage is string && data.statusMessage.size() > 0 && data.statusMessage.size() <= 300 &&
+        data.updatedAt == request.time;
+    }
+
+    // Default deny all undefined paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Visitors collection: Read is restricted to admin (prevents public scraping of user agents & visit history)
+    match /visitors/{visitorId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(visitorId) && isValidVisitor(request.resource.data, visitorId);
+      allow update: if isValidId(visitorId) && isValidVisitor(request.resource.data, visitorId) &&
+        (!('firstVisit' in resource.data) || request.resource.data.firstVisit == resource.data.firstVisit);
+      allow delete: if isAdmin();
+    }
+
+    // Sessions collection: Read is restricted to admin
+    match /sessions/{sessionId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(sessionId) && isValidSession(request.resource.data, sessionId);
+      allow update: if isValidId(sessionId) && isValidSession(request.resource.data, sessionId) &&
+        (!('startTime' in resource.data) || request.resource.data.startTime == resource.data.startTime) &&
+        (!('visitorId' in resource.data) || request.resource.data.visitorId == resource.data.visitorId);
+      allow delete: if isAdmin();
+    }
+
+    // Events collection: Telemetry events writeable with validation, readable ONLY by admin
+    match /events/{eventId} {
+      allow create: if isValidId(eventId) && isValidEvent(request.resource.data);
+      allow get, list: if isAdmin();
+      allow update, delete: if isAdmin();
+    }
+
+    // Daily stats (pre-aggregated metrics): Strictly admin only
+    match /daily_stats/{date} {
+      allow read, write: if isAdmin() && isValidId(date);
+    }
+
+    // Game stats: Public reads allowed for site metrics; writes strictly allow statistical increments; deletion restricted to admin
+    match /game_stats/{gameId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() || (
+        isValidId(gameId) && (
+          (resource == null && request.resource.data.keys().hasOnly([
+            'clicks', 'opens', 'lastUpdated', 'racesStarted', 'lapsCompleted', 
+            'racesCompleted', 'totalPlaytimeSeconds', 'replaysCount', 
+            'camera_0', 'camera_1', 'camera_2', 'camera_3', 'camera_4', 
+            'totalDwellSeconds', 'retentionD1', 'retentionD7'
+          ])) || 
+          (resource != null && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'clicks', 'opens', 'lastUpdated', 'racesStarted', 'lapsCompleted', 
+            'racesCompleted', 'totalPlaytimeSeconds', 'replaysCount', 
+            'camera_0', 'camera_1', 'camera_2', 'camera_3', 'camera_4', 
+            'totalDwellSeconds', 'retentionD1', 'retentionD7'
+          ]))
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // System logs: Public creation allowed for client error telemetry with strict size bounds; read/list/delete strictly admin
+    match /system_logs/{logId} {
+      allow create: if isValidId(logId) && isValidLog(request.resource.data);
+      allow get, list: if isAdmin();
+      allow update, delete: if isAdmin();
+    }
+
+    // Contact messages: Public creation allowed with strict schema; read/update/delete strictly admin
+    match /contact_messages/{messageId} {
+      allow create: if isValidId(messageId) && isValidContactMessage(request.resource.data);
+      allow get, list, update, delete: if isAdmin();
+    }
+
+    // FCM Notification Tokens: strictly admin access with ID validation
+    match /fcm_tokens/{tokenId} {
+      allow read, write: if isAdmin() && isValidId(tokenId);
+    }
+
+    // Games catalog: Public read, mutations strictly admin
+    match /games/{gameId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && isValidId(gameId) && isValidGame(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Banners collection: Public read, mutations strictly admin
+    match /banners/{bannerId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && isValidId(bannerId) && isValidBanner(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Admin Security & 2FA Configuration: Completely locked down to verified admin only
+    match /admin_security/{docId} {
+      allow read: if isAdmin() && isValidId(docId);
+      allow create, update: if isAdmin() && isValidId(docId) && isValidAdminSecurity(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Authorized Admins: Metadata for role validation (strictly non-public, owner-bootstrapped only)
+    match /authorized_admins/{email} {
+      allow get: if isAdmin() && email == request.auth.token.email.lower();
+      allow list: if false;
+      allow create: if isPrimaryOwner() &&
+        email == 'primevideoempresa@gmail.com' &&
+        isValidAuthorizedAdmin(request.resource.data) &&
+        (!('addedAt' in request.resource.data) || request.resource.data.addedAt == request.time) &&
+        (!('lastLoginAt' in request.resource.data) || request.resource.data.lastLoginAt == request.time);
+      allow update: if isPrimaryOwner() &&
+        email == 'primevideoempresa@gmail.com' &&
+        isValidAuthorizedAdmin(request.resource.data) &&
+        (!('addedAt' in resource.data) || request.resource.data.addedAt == resource.data.addedAt) &&
+        (!('lastLoginAt' in request.resource.data) || request.resource.data.lastLoginAt == request.time);
+      allow delete: if false;
+    }
+
+    // Legal Documents: Publicly readable active versions; admin-only publish; never deletable
+    match /legal_documents/{docId} {
+      allow get, list: if true;
+      allow create, update: if isAdmin() && isValidId(docId) && isValidLegalDocument(request.resource.data, docId);
+      allow delete: if false;
+    }
+
+    // Legal Document Version History: Strictly immutable archive (admins can create new versions, never modify or erase history)
+    match /legal_document_versions/{versionId} {
+      allow get, list: if true;
+      allow create: if isAdmin() && isValidId(versionId) && isValidLegalDocumentVersion(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Legal Consents: Public append-only anonymized consent proof; readable only by admin; strictly immutable
+    match /legal_consents/{consentId} {
+      allow create: if isValidId(consentId) && isValidLegalConsent(request.resource.data);
+      allow get, list: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // Privacy Requests (LGPD Art. 18): Public submission with strict schema; admin triage; audit trail never deleted
+    match /privacy_requests/{requestId} {
+      allow create: if isValidId(requestId) && isValidPrivacyRequest(request.resource.data);
+      allow get, list: if isAdmin();
+      allow update: if isAdmin() && isValidId(requestId) && isValidPrivacyRequestUpdate(request.resource.data, resource.data);
+      allow delete: if false;
+    }
+
+    // Raposa Lunar Account Deletion Requests (PII-isolated):
+    // Public submission allowed without login (Google Play requirement) with atomic status doc creation;
+    // Reading and processing strictly restricted to verified admins; audit records are never deleted.
+    match /account_deletion_requests/{requestId} {
+      allow create: if isValidId(requestId) &&
+        isValidAccountDeletionRequestCreate(request.resource.data) &&
+        existsAfter(/databases/$(database)/documents/deletion_request_status/$(request.resource.data.protocol));
+      allow get, list: if isAdmin();
+      allow update: if isAdmin() &&
+        isValidId(requestId) &&
+        isValidAccountDeletionRequestUpdate(request.resource.data, resource.data);
+      allow delete: if false;
+    }
+
+    // Zero-PII Public Protocol Status Tracker (Split Collection Strategy — Pillar 6):
+    // Allows requester to check live status by exact protocol without exposing any personal data; listing forbidden.
+    match /deletion_request_status/{protocol} {
+      allow get: if isValidId(protocol) && isValidDeletionProtocol(protocol);
+      allow list: if false;
+      allow create: if isValidId(protocol) && isValidDeletionRequestStatusCreate(request.resource.data, protocol);
+      allow update: if isAdmin() &&
+        isValidId(protocol) &&
+        isValidDeletionRequestStatusUpdate(request.resource.data, resource.data, protocol);
+      allow delete: if false;
+    }
+
+    // Raposa Lunar cloud player data collections:
+    // Enables verified administrators to locate and permanently purge user records during verified deletion requests.
+    match /raposa_lunar_users/{docId} {
+      allow get, delete: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+
+    match /raposa_lunar_profiles/{docId} {
+      allow get, delete: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+
+    match /raposa_lunar_progress/{docId} {
+      allow get, delete: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+
+    match /raposa_lunar_preferences/{docId} {
+      allow get, delete: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+
+    match /raposa_lunar_rewards/{docId} {
+      allow get, delete: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+
+    match /raposa_lunar_players/{docId} {
+      allow get, delete: if isAdmin() && isValidId(docId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+
+    match /users/{userId} {
+      allow get, delete: if isAdmin() && isValidId(userId);
+      allow list: if isAdmin();
+      allow create, update: if false;
+    }
+  }
+}
