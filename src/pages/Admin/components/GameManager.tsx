@@ -985,7 +985,7 @@ export const GameManager: React.FC<GameManagerProps> = ({
           ? ` (${storageSummary.deletedPaths.length} arquivo(s) exclusivo(s) removido(s) do Storage)`
           : '';
 
-      toast.success(`Jogo "${target.title}" excluído permanentemente.${storageNote}`);
+      toast.success('Jogo excluído com sucesso!');
     } catch (err: any) {
       console.error('Error deleting game:', buildFirestoreErrorInfo(err, OperationType.DELETE, `games/${target.id}`));
       toast.error(getFriendlyFirestoreErrorMessage(err, 'Erro ao excluir jogo do banco de dados.'));
@@ -2518,8 +2518,8 @@ export const GameManager: React.FC<GameManagerProps> = ({
                 </div>
               </div>
 
-              <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-xs text-rose-200 leading-relaxed">
-                <strong className="text-rose-300">Atenção:</strong> Ao confirmar, o cadastro deste jogo e suas estatísticas vinculadas serão removidos permanentemente do banco de dados e do catálogo público. <strong>Esta ação não pode ser desfeita.</strong>
+              <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-xs text-rose-200 leading-relaxed font-semibold">
+                Tem certeza de que deseja excluir este jogo? Essa ação removerá permanentemente o cadastro do catálogo.
               </div>
 
               {/* Firebase Storage Shared-Asset Verification Summary */}
@@ -2557,7 +2557,7 @@ export const GameManager: React.FC<GameManagerProps> = ({
                   onClick={() => setGameToDelete(null)}
                   className="flex-1 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 font-bold text-sm transition-colors cursor-pointer"
                 >
-                  Cancelar
+                  CANCELAR
                 </button>
                 <button
                   type="button"
@@ -2573,7 +2573,7 @@ export const GameManager: React.FC<GameManagerProps> = ({
                   ) : (
                     <>
                       <Trash2 className="w-4 h-4" />
-                      <span>Confirmar Exclusão</span>
+                      <span>SIM, EXCLUIR</span>
                     </>
                   )}
                 </button>
