@@ -934,7 +934,7 @@ app.get('/app-ads.txt', (_req, res) => {
       return res.status(200).send(fs.readFileSync(candidate, 'utf8'));
     }
   }
-  return res.status(200).send('google.com, pub-8329094276147240, DIRECT, f08c47fec0942fa0\n');
+  return res.status(200).send('google.com, pub-6014151375770402, DIRECT, f08c47fec0942fa0\n');
 });
 
 app.get('/sitemap.xml', async (_req, res) => {
