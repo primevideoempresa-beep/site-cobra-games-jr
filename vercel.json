@@ -35,7 +35,8 @@
       "source": "/app-ads.txt",
       "headers": [
         { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
-        { "key": "Cache-Control", "value": "public, max-age=3600, s-maxage=3600" }
+        { "key": "Cache-Control", "value": "public, max-age=3600, s-maxage=3600" },
+        { "key": "Access-Control-Allow-Origin", "value": "*" }
       ]
     },
     {
@@ -87,6 +88,6 @@
     { "source": "/turbo-rush", "destination": "/turbo-rush.html" },
     { "source": "/neon-drift", "destination": "/neon-drift.html" },
     { "source": "/deskracer", "destination": "/deskracer/index.html" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|app-ads\\.txt$).*)", "destination": "/index.html" }
   ]
 }

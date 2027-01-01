@@ -926,6 +926,7 @@ app.get('/ads.txt', (_req, res) => {
 app.get('/app-ads.txt', (_req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=3600');
+  res.setHeader('Access-Control-Allow-Origin', '*');
   const candidates = isProd
     ? [path.join(frontendDistDir, 'app-ads.txt'), path.join(projectRoot, 'public', 'app-ads.txt')]
     : [path.join(projectRoot, 'public', 'app-ads.txt'), path.join(frontendDistDir, 'app-ads.txt')];
@@ -934,7 +935,7 @@ app.get('/app-ads.txt', (_req, res) => {
       return res.status(200).send(fs.readFileSync(candidate, 'utf8'));
     }
   }
-  return res.status(200).send('google.com, pub-6014151375770402, DIRECT, f08c47fec0942fa0\n');
+  return res.status(200).send('google.com, pub-1904606241079440, DIRECT, f08c47fec0942fa0\n');
 });
 
 app.get('/sitemap.xml', async (_req, res) => {
