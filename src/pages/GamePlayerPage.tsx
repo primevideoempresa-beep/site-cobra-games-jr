@@ -40,6 +40,16 @@ const VALID_DISPLAY_MODES = new Set<GameDisplayMode>(
   GAME_DISPLAY_PRESETS.map((p) => p.value)
 );
 
+function resolveCatalogDisplayMode(raw?: string): GameDisplayMode | null {
+  if (!raw) return null;
+  if (VALID_DISPLAY_MODES.has(raw as GameDisplayMode)) return raw as GameDisplayMode;
+  if (raw === 'landscape') return '16:9';
+  if (raw === 'portrait') return '9:16';
+  if (raw === 'external') return 'expand';
+  if (raw === 'responsive') return 'auto';
+  return null;
+}
+
 function getStoredDisplayMode(gameId?: string): GameDisplayMode | null {
   if (!gameId || typeof window === 'undefined') return null;
   try {
@@ -283,10 +293,7 @@ export const GamePlayerPage: React.FC = () => {
       const applyGameData = (resolvedGame: PublicGameItem) => {
         setGame(resolvedGame);
         const storedMode = getStoredDisplayMode(resolvedGame.id || gameId);
-        const catalogMode =
-          resolvedGame?.displayMode && VALID_DISPLAY_MODES.has(resolvedGame.displayMode)
-            ? (resolvedGame.displayMode as GameDisplayMode)
-            : null;
+        const catalogMode = resolveCatalogDisplayMode(resolvedGame?.displayMode);
         setDisplayMode(storedMode || catalogMode || 'auto');
       };
 

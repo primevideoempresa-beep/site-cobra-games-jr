@@ -56,6 +56,8 @@ import {
 import { LoggerService } from '../../../services/logger';
 import { CatalogService } from '../../../services/catalogService';
 import { uploadImageFile } from '../../../lib/imageUpload';
+import type { GameDisplayMode } from '../../../data';
+import { GAME_DISPLAY_PRESETS } from '../../../components/GameStageViewport';
 import {
   inspectGameZipInBrowser,
   uploadGameZipUnified,
@@ -92,7 +94,7 @@ export interface Game {
   playStoreUrl?: string;
   appStoreUrl?: string;
   iframeUrl?: string;
-  displayMode?: 'landscape' | 'portrait' | 'responsive' | 'external';
+  displayMode?: GameDisplayMode | 'landscape' | 'portrait' | 'responsive' | 'external';
   version?: string;
   order?: number;
   isUnderMaintenance?: boolean;
@@ -100,6 +102,17 @@ export interface Game {
   createdAt?: any;
   updatedAt?: any;
   [key: string]: any;
+}
+
+const VALID_ADMIN_DISPLAY_MODES = new Set<string>(GAME_DISPLAY_PRESETS.map((p) => p.value));
+
+function normalizeAdminDisplayMode(raw?: string): GameDisplayMode {
+  if (!raw) return 'auto';
+  if (VALID_ADMIN_DISPLAY_MODES.has(raw)) return raw as GameDisplayMode;
+  if (raw === 'landscape') return '16:9';
+  if (raw === 'portrait') return '9:16';
+  if (raw === 'external') return 'expand';
+  return 'auto';
 }
 
 interface ManagedCategory {
@@ -231,7 +244,7 @@ export const GameManager: React.FC<GameManagerProps> = ({
     playStoreUrl: '',
     appStoreUrl: '',
     iframeUrl: '',
-    displayMode: 'responsive',
+    displayMode: 'auto',
     version: '1.0.0',
     order: 0,
     isUnderMaintenance: false,
@@ -428,7 +441,7 @@ export const GameManager: React.FC<GameManagerProps> = ({
         iframeUrl: game.iframeUrl || '',
         playStoreUrl: game.playStoreUrl || '',
         appStoreUrl: game.appStoreUrl || '',
-        displayMode: game.displayMode || 'responsive',
+        displayMode: normalizeAdminDisplayMode(game.displayMode),
         version: game.version || '1.0.0',
         order: typeof game.order === 'number' ? game.order : 0,
         active: game.active !== false,
@@ -456,7 +469,7 @@ export const GameManager: React.FC<GameManagerProps> = ({
         playStoreUrl: '',
         appStoreUrl: '',
         iframeUrl: '',
-        displayMode: 'responsive',
+        displayMode: 'auto',
         version: '1.0.0',
         order: nextOrder,
         isUnderMaintenance: false,
@@ -2115,14 +2128,15 @@ export const GameManager: React.FC<GameManagerProps> = ({
                           Modo de Exibição do Player
                         </label>
                         <select
-                          value={formData.displayMode || 'responsive'}
-                          onChange={(e) => setFormData({ ...formData, displayMode: e.target.value as any })}
+                          value={normalizeAdminDisplayMode(formData.displayMode)}
+                          onChange={(e) => setFormData({ ...formData, displayMode: e.target.value as GameDisplayMode })}
                           className="w-full bg-[#060b18] border border-slate-700 focus:border-cyan-500 rounded-xl px-4 py-3 text-sm text-white focus:outline-none"
                         >
-                          <option value="responsive" className="bg-[#0b1326]">Responsivo (PC e Celular)</option>
-                          <option value="landscape" className="bg-[#0b1326]">Paisagem 16:9 (Horizontal)</option>
-                          <option value="portrait" className="bg-[#0b1326]">Retrato 9:16 (Vertical Mobile)</option>
-                          <option value="external" className="bg-[#0b1326]">Abrir em Nova Aba</option>
+                          {GAME_DISPLAY_PRESETS.map((preset) => (
+                            <option key={preset.value} value={preset.value} className="bg-[#0b1326]">
+                              {preset.label}
+                            </option>
+                          ))}
                         </select>
                       </div>
 

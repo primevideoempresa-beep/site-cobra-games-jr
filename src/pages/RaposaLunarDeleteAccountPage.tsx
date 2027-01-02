@@ -14,6 +14,7 @@ import {
   Gamepad2,
   Search,
   Sparkles,
+  Moon,
 } from 'lucide-react';
 import { AccountDeletionService, DeletionVerificationStatus, DeletionRequestStatusCode, getStatusLabelPtBr, getVerificationLabelPtBr } from '../services/accountDeletionService';
 import { SupportContactCard, CopyableSupportEmail } from '../components/SupportContactPanel';
@@ -237,16 +238,17 @@ export const RaposaLunarDeleteAccountPage: React.FC = () => {
             <span>Página Oficial de Exclusão de Conta — Android</span>
           </div>
 
-          <div className="w-24 h-24 sm:w-28 sm:h-28 mx-auto mb-6 rounded-3xl bg-slate-900 border border-purple-500/40 shadow-2xl shadow-purple-950/50 flex items-center justify-center overflow-hidden group">
-            <img
-              src="/assets/raposa-lunar-emblem.jpg"
-              alt="Raposa Lunar Emblem"
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-              onError={(e) => {
-                // Fallback icon if image fails
-                (e.currentTarget as HTMLElement).style.display = 'none';
-              }}
-            />
+          <div
+            aria-label="Emblema oficial Raposa Lunar"
+            className="w-24 h-24 sm:w-28 sm:h-28 mx-auto mb-6 rounded-3xl bg-gradient-to-br from-purple-900/80 via-indigo-950 to-slate-900 border border-purple-500/40 shadow-2xl shadow-purple-950/50 flex items-center justify-center overflow-hidden relative"
+          >
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_25%,rgba(168,85,247,0.35),transparent_65%)] pointer-events-none" />
+            <div className="relative flex flex-col items-center justify-center gap-1">
+              <Moon className="w-10 h-10 sm:w-11 sm:h-11 text-purple-300 drop-shadow-[0_0_12px_rgba(192,132,252,0.55)]" />
+              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-sky-300">
+                Lunar
+              </span>
+            </div>
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-black text-white tracking-tight mb-4 text-balance">
