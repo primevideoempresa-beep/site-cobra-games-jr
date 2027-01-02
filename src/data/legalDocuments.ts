@@ -242,7 +242,7 @@ export const DEFAULT_LEGAL_DOCUMENTS: LegalDocument[] = [
         id: 'cookies-terceiros',
         title: '4. Cookies, Armazenamento Local e Serviços de Terceiros',
         paragraphs: [
-          'Utilizamos armazenamento local estritamente necessário para salvar suas preferências de privacidade e o estado básico dos jogos. Tecnologias de medição (Google Analytics — ID G-FPY963T1JC e Firebase Analytics) e de publicidade (Google AdSense — ID ca-pub-6014151375770402) operam com Google Consent Mode v2 configurado por padrão como negado (denied) até que você manifeste seu consentimento.',
+          'Utilizamos armazenamento local estritamente necessário para salvar suas preferências de privacidade e o estado básico dos jogos. Tecnologias de medição (Google Analytics — ID G-FPY963T1JC e Firebase Analytics) e de publicidade (Google AdSense — ID ca-pub-1904606241079440) operam com Google Consent Mode v2 configurado por padrão como negado (denied) até que você manifeste seu consentimento.',
           'Detalhes completos sobre cada chave de armazenamento, cookie e fornecedor estão disponíveis na Política de Cookies (/politica-de-cookies) e na Política de Compartilhamento de Dados (/politica-de-compartilhamento-de-dados).'
         ]
       },
@@ -478,7 +478,7 @@ export const DEFAULT_LEGAL_DOCUMENTS: LegalDocument[] = [
               'Estatísticas agregadas de audiência e desempenho do portal (bloqueado até consentimento via Consent Mode v2).'
             ],
             [
-              'IDE, DSID, __gads, __gpi (ca-pub-6014151375770402)',
+              'IDE, DSID, __gads, __gpi (ca-pub-1904606241079440)',
               'Publicidade e Marketing (Opcional)',
               'Google AdSense (Google LLC)',
               'Exibição e personalização de anúncios (ad_storage, ad_user_data e ad_personalization permanecem negados sem consentimento).'
@@ -648,7 +648,7 @@ export const DEFAULT_LEGAL_DOCUMENTS: LegalDocument[] = [
               'Somente com consentimento expresso do visitante para Medição/Analytics (Google Consent Mode v2).'
             ],
             [
-              'Google AdSense (ca-pub-6014151375770402)',
+              'Google AdSense (ca-pub-1904606241079440)',
               'Exibição de anúncios publicitários no portal.',
               'Armazenamento e personalização publicitária condicionados ao consentimento expresso para Publicidade/Marketing.'
             ],
@@ -902,7 +902,7 @@ export const DEFAULT_LEGAL_DOCUMENTS: LegalDocument[] = [
         id: 'como-funciona-publicidade',
         title: '1. Modelo de Publicidade e Sustentabilidade Gratuita',
         paragraphs: [
-          'Para manter o acesso gratuito aos jogos e à infraestrutura do portal, o COBRA GAMES JR integra a rede de publicidade Google AdSense (identificador de editor ca-pub-6014151375770402) e mantém o arquivo público de verificação de vendedores autorizados (/app-ads.txt) para aplicativos móveis integrados ao Google AdMob.'
+          'Para manter o acesso gratuito aos jogos e à infraestrutura do portal, o COBRA GAMES JR integra a rede de publicidade Google AdSense (identificador de editor ca-pub-1904606241079440) e mantém o arquivo público de verificação de vendedores autorizados (/app-ads.txt) para aplicativos móveis integrados ao Google AdMob.'
         ]
       },
       {
