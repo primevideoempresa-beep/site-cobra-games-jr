@@ -906,7 +906,7 @@ const ContactAndFooter = ({
                 <li><Link to="/populares" className="hover:text-blue-400 transition-colors inline-block py-1">Mais Populares</Link></li>
                 <li><Link to="/recomendados" className="hover:text-blue-400 transition-colors inline-block py-1">Recomendados</Link></li>
                 <li><Link to="/guias" className="hover:text-blue-400 transition-colors inline-block py-1">Guias e Dicas</Link></li>
-                <li><a href="https://play.google.com/store/apps/details?id=com.aistudio.cobrapromax.game&pcampaignid=web_share" target="_blank" rel="noopener noreferrer" className="hover:text-blue-400 transition-colors inline-block py-1">Google Play</a></li>
+                <li><a href="https://play.google.com/store/apps/developer?id=Cobra+Games+Jr" target="_blank" rel="noopener noreferrer" className="hover:text-blue-400 transition-colors inline-block py-1">Google Play</a></li>
               </ul>
             </div>
             <div>
